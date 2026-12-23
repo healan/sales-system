@@ -1,34 +1,20 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Box from '@mui/material/Box';
-import CssBaseline from '@mui/material/CssBaseline';
-import Toolbar from '@mui/material/Toolbar';
-import Button from '@mui/material/Button';
-import TextField from '@mui/material/TextField';
-import InputAdornment from '@mui/material/InputAdornment';
-import Dialog from '@mui/material/Dialog';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
-import CircularProgress from '@mui/material/CircularProgress';
-import { DataGrid } from '@mui/x-data-grid';
-import { AddRounded, ArrowBackRounded, Inventory2Outlined, SearchRounded, SyncRounded, TrendingUpRounded } from '@mui/icons-material';
-import NavBarContent from '../layout/Navbar.js';
-import { URL } from '../config.js';
+import React, { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import { CheckRounded, ErrorOutlineRounded, WarningAmberRounded } from '@mui/icons-material';
+import { URL } from '../config.js';
+import { marginRate, matchesProduct, number, won } from '../format.js';
+import Modal from '../layout/Modal.js';
+import Shell from '../layout/Shell.js';
 
-const formatNumber = (value) => new Intl.NumberFormat('ko-KR').format(Math.round(Number(value) || 0));
+const rateText = (rate) => (rate === null ? '–' : `${rate.toFixed(1)}%`);
 
 export default function Product() {
-  const navigate = useNavigate();
-  const [rows, setRows] = useState([]);
-  const [selection, setSelection] = useState([]);
-  const [search, setSearch] = useState('');
-  const [open, setOpen] = useState(false);
-  const [newProduct, setNewProduct] = useState({ code: '', purprice: '', saleprice: '' });
+  const [rows, setRows] = useState(null);
+  const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [editing, setEditing] = useState(null); // null, 'new' or a product row
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -36,9 +22,8 @@ export default function Product() {
     try {
       const response = await axios.get(`${URL}/api/srchProduct/`);
       setRows(response.data.rows || []);
-      setSelection((current) => current.filter((id) => (response.data.rows || []).some((row) => row.prod_cd === id)));
     } catch (requestError) {
-      setError('Could not load product data. Check the server connection.');
+      setError('상품을 불러오지 못했어요. 서버가 켜져 있는지 확인하고 다시 시도해 주세요.');
     } finally {
       setLoading(false);
     }
@@ -46,183 +31,146 @@ export default function Product() {
 
   useEffect(() => { loadData(); }, [loadData]);
 
-  const filteredRows = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase();
-    if (!query) return rows;
-    return rows.filter((row) => String(row.prod_cd).toLocaleLowerCase().includes(query));
-  }, [rows, search]);
-
-  const averageMarginRate = useMemo(() => {
-    if (!rows.length) return 0;
-    const rates = rows.map((row) => Number(row.sale_price) ? ((Number(row.sale_price) - Number(row.pur_price)) / Number(row.sale_price)) * 100 : 0);
-    return rates.reduce((sum, rate) => sum + rate, 0) / rates.length;
-  }, [rows]);
-
-  const addProduct = async (event) => {
-    event.preventDefault();
-    const code = newProduct.code.trim();
-    const purchasePrice = Number(newProduct.purprice);
-    const salePrice = Number(newProduct.saleprice);
-    if (!code) return setError('Enter a product code.');
-    if (rows.some((row) => String(row.prod_cd).toLowerCase() === code.toLowerCase())) return setError('This product code is already registered.');
-    if (!Number.isInteger(purchasePrice) || purchasePrice < 0 || !Number.isInteger(salePrice) || salePrice < 0) {
-      return setError('Enter purchase and sale prices as whole numbers greater than or equal to zero.');
-    }
-
-    setSaving(true);
-    setError('');
-    try {
-      await axios.post(`${URL}/api/addProduct/`, { code, purprice: purchasePrice, saleprice: salePrice });
-      setOpen(false);
-      setNewProduct({ code: '', purprice: '', saleprice: '' });
-      setNotice(`Product ${code} was added.`);
-      await loadData();
-    } catch (requestError) {
-      setError(requestError.response?.status === 409 ? 'This product code is already registered.' : 'Could not add the product. Check the details and server connection.');
-    } finally {
-      setSaving(false);
-    }
+  const open = (target) => { setNotice(''); setEditing(target); };
+  const finish = async (message) => {
+    setEditing(null);
+    setNotice(message);
+    await loadData();
+    window.scrollTo({ top: 0 }); // the result message is at the top
   };
 
-  const updateProduct = async ({ id, field, value }) => {
-    const numericValue = Number(value);
-    if (!['pur_price', 'sale_price'].includes(field) || !Number.isInteger(numericValue) || numericValue < 0) {
-      setError('Enter a price as a whole number greater than or equal to zero.');
-      return;
-    }
-    setSaving(true);
-    setError('');
-    setNotice('');
-    try {
-      await axios.put(`${URL}/api/updateProduct/`, { id, field, value: numericValue });
-      setNotice(`Price information for ${id} was updated.`);
-      await loadData();
-    } catch (requestError) {
-      setError('Could not update the price. Please try again.');
-      await loadData();
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const deleteSelected = async () => {
-    if (!selection.length) {
-      setNotice('Select a product to delete.');
-      return;
-    }
-    const confirmed = window.confirm(`This will delete the product details, current sales entries, and inventory for ${selection.length} selected product(s). Historical sales records will be kept. Continue?`);
-    if (!confirmed) return;
-
-    setSaving(true);
-    setError('');
-    setNotice('');
-    try {
-      for (const code of selection) await axios.delete(`${URL}/api/delProduct/${encodeURIComponent(code)}`);
-      setNotice(`Deleted ${selection.length} product(s).`);
-      setSelection([]);
-      await loadData();
-    } catch (requestError) {
-      setError('Some products could not be deleted. Refresh the list to review the results.');
-      await loadData();
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const columns = [
-    { field: 'rowno', headerName: 'No.', width: 82, sortable: false, align: 'center', headerAlign: 'center' },
-    { field: 'prod_cd', headerName: 'Product Code', flex: 1, minWidth: 170 },
-    {
-      field: 'pur_price', headerName: 'Purchase Price', width: 210, type: 'number', editable: true, align: 'right', headerAlign: 'right',
-      valueFormatter: ({ value }) => `${formatNumber(value)} KRW`,
-      preProcessEditCellProps: ({ props }) => ({ ...props, hasError: !Number.isInteger(Number(props.value)) || Number(props.value) < 0 }),
-    },
-    {
-      field: 'sale_price', headerName: 'Sale Price', width: 210, type: 'number', editable: true, align: 'right', headerAlign: 'right',
-      valueFormatter: ({ value }) => `${formatNumber(value)} KRW`,
-      preProcessEditCellProps: ({ props }) => ({ ...props, hasError: !Number.isInteger(Number(props.value)) || Number(props.value) < 0 }),
-    },
-    { field: 'margin', headerName: 'Profit per Unit', width: 180, align: 'right', headerAlign: 'right', valueGetter: ({ row }) => Number(row.sale_price) - Number(row.pur_price), valueFormatter: ({ value }) => `${formatNumber(value)} KRW` },
-  ];
+  const priced = (rows || []).filter((row) => marginRate(row) !== null).sort((a, b) => marginRate(a) - marginRate(b));
+  const average = priced.length ? priced.reduce((sum, row) => sum + marginRate(row), 0) / priced.length : null;
+  const shown = (rows || []).filter((row) => matchesProduct(row, query));
+  let emptyText = '불러오는 중이에요';
+  if (!loading && !rows) emptyText = '불러오지 못했어요';
+  else if (rows) emptyText = rows.length ? `‘${query.trim()}’에 맞는 상품이 없어요.` : '등록된 상품이 없어요. 첫 상품을 추가해 주세요.';
 
   return (
-    <Box className="dashboard-shell" sx={{ display: 'flex' }}>
-      <CssBaseline />
-      <NavBarContent />
-      <Box component="main" className="dashboard-main">
-        <Toolbar />
-        <div className="dashboard-content product-content">
-          <header className="dashboard-heading">
-            <div>
-              <div className="eyebrow">PRODUCT CATALOG <span className="eyebrow-dot" /></div>
-              <h1>Product Management</h1>
-              <p>Add products and maintain their purchase and sale prices.</p>
-            </div>
-            <div className="heading-actions">
-              <Button className="refresh-button" onClick={loadData} disabled={loading || saving} startIcon={<SyncRounded />}>Refresh</Button>
-              <Button className="refresh-button" onClick={() => navigate('/home')} startIcon={<ArrowBackRounded />}>Dashboard</Button>
-            </div>
-          </header>
+    <Shell>
+      <header className="b-head">
+        <div><h1>상품</h1><p className="b-muted">{rows ? `모두 ${number(rows.length)}개` : '상품 이름과 가격을 관리해요'}</p></div>
+        <button type="button" className="b-btn primary" onClick={() => open('new')} disabled={!rows}>상품 추가</button>
+      </header>
 
-          <section className="metric-grid product-metrics" aria-label="Product summary">
-            <article className="metric-card"><div className="metric-top"><span>Products</span><span className="metric-icon blue"><Inventory2Outlined /></span></div><strong className="metric-value">{formatNumber(rows.length)}</strong><span className="metric-note">Total products in catalog</span></article>
-            <article className="metric-card"><div className="metric-top"><span>Average Margin</span><span className="metric-icon green"><TrendingUpRounded /></span></div><strong className="metric-value">{averageMarginRate.toFixed(1)}%</strong><span className="metric-note">Average across products</span></article>
-            <article className="metric-card"><div className="metric-top"><span>Selected</span><span className="metric-icon purple"><Inventory2Outlined /></span></div><strong className="metric-value">{formatNumber(selection.length)}</strong><span className="metric-note">Products selected for deletion</span></article>
-            <article className="metric-card product-help-card"><div className="metric-top"><span>Edit Prices</span><span className="metric-icon orange"><TrendingUpRounded /></span></div><strong className="metric-help">Double-click a price</strong><span className="metric-note">Press Enter to save changes</span></article>
-          </section>
+      {error && <div className="b-alert" role="alert"><ErrorOutlineRounded fontSize="small" /><span>{error}</span><button type="button" onClick={loadData}>다시 시도</button></div>}
+      {notice && <div className="b-alert ok" role="status"><CheckRounded fontSize="small" /><span>{notice}</span></div>}
 
-          <section className="panel product-table-panel">
-            <div className="panel-heading product-table-heading">
-              <div><span className="panel-kicker">PRODUCT CATALOG</span><h2>Product List</h2></div>
-              <div className="product-table-actions">
-                <TextField className="product-search" size="small" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search product code" inputProps={{ 'aria-label': 'Search product code' }} InputProps={{ startAdornment: <InputAdornment position="start"><SearchRounded /></InputAdornment> }} />
-                <Button className="product-add-button" onClick={() => { setError(''); setOpen(true); }} disabled={saving} startIcon={<AddRounded />}>Add Product</Button>
-                <Button className="product-delete-button" onClick={deleteSelected} disabled={saving || !selection.length}>Delete Selected</Button>
-              </div>
-            </div>
-            {error && <div className="sales-message error" role="alert">{error}</div>}
-            {notice && <div className="sales-message success" role="status">{notice}</div>}
-            <div className="sales-grid-wrap product-grid-wrap">
-              <DataGrid
-                rows={filteredRows}
-                columns={columns}
-                getRowId={(row) => row.prod_cd}
-                autoHeight
-                loading={loading}
-                checkboxSelection
-                disableSelectionOnClick
-                disableColumnMenu
-                selectionModel={selection}
-                onSelectionModelChange={(nextSelection) => setSelection(nextSelection)}
-                onCellEditCommit={updateProduct}
-                pageSize={10}
-                rowsPerPageOptions={[10, 25, 50]}
-                localeText={{ noRowsLabel: loading ? 'Loading products…' : search ? 'No products match your search.' : 'No products have been added yet.' }}
-              />
-            </div>
-            <div className="product-table-footer"><span>Showing {formatNumber(filteredRows.length)} product(s)</span><span>{saving && <><CircularProgress size={13} /> Saving…</>}</span></div>
-          </section>
+      <div className="b-grid">
+        <section className="b-card ink w5">
+          <h2>평균 마진율</h2>
+          <div className="b-bottom b-figure"><p className="b-muted">판매가에서 이익이 차지하는 비율</p><p className="b-num xl">{rateText(average)}</p></div>
+        </section>
+        <section className="b-card w7">
+          <h2>마진율이 낮은 상품</h2>
+          {priced.length ? <ul className="b-list">
+            {priced.slice(0, 3).map((row) => <li key={row.prod_cd}>
+              <span>{row.prod_nm}</span>
+              {marginRate(row) <= 0
+                ? <span className="b-badge danger"><ErrorOutlineRounded />팔아도 안 남아요</span>
+                : <span>{rateText(marginRate(row))}</span>}
+            </li>)}
+          </ul> : <p className="b-empty">{rows ? '가격을 입력한 상품이 없어요.' : emptyText}</p>}
+        </section>
+
+        <section className="b-card white w12">
+          <div className="b-row"><h2>상품 목록</h2><input className="b-search" type="search" placeholder="이름이나 코드 검색" aria-label="상품 검색" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
+          {shown.length ? <table className="b-table b-catalog">
+            <thead><tr><th>상품</th><th className="r">매입가</th><th className="r">판매가</th><th className="r">개당 이익</th><th className="r">마진율</th><th><span className="b-hidden">수정</span></th></tr></thead>
+            <tbody>{shown.map((row) => <tr key={row.prod_cd}>
+              <td className="name">{row.prod_nm}{row.prod_nm !== row.prod_cd && <small className="b-muted">{row.prod_cd}</small>}</td>
+              <td className="r buy"><span className="b-unit">매입 </span>{won(row.pur_price)}</td>
+              <td className="r sell">{won(row.sale_price)}</td>
+              <td className="r gain"><span className="b-unit">개당 이익 </span>{won(row.sale_price - row.pur_price)}</td>
+              <td className="r rate">{rateText(marginRate(row))}</td>
+              <td className="r act"><button type="button" className="b-btn small" aria-label={`${row.prod_nm} 수정`} onClick={() => open(row)}>수정</button></td>
+            </tr>)}</tbody>
+          </table> : <p className="b-empty">{emptyText}</p>}
+        </section>
+      </div>
+
+      {editing && <ProductDialog product={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onDone={finish} />}
+    </Shell>
+  );
+}
+
+function ProductDialog({ product, onClose, onDone }) {
+  const [form, setForm] = useState({ name: product?.prod_nm || '', purprice: product ? String(product.pur_price) : '', saleprice: product ? String(product.sale_price) : '', code: '' });
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const field = (key, digitsOnly) => ({
+    value: form[key],
+    onChange: (event) => {
+      const { value } = event.target;
+      if (!digitsOnly || /^\d{0,10}$/.test(value)) setForm((current) => ({ ...current, [key]: digitsOnly ? value.replace(/^0+(?=\d)/, '') : value }));
+    },
+  });
+  const run = async (action, message) => {
+    if (saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      await action();
+      onDone(message);
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || '서버에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.');
+      setSaving(false);
+    }
+  };
+  const submit = (event) => {
+    event.preventDefault();
+    const values = { name: form.name.trim(), purprice: Number(form.purprice), saleprice: Number(form.saleprice) };
+    run(
+      () => (product ? axios.put(`${URL}/api/updateProduct/`, { id: product.prod_cd, ...values }) : axios.post(`${URL}/api/addProduct/`, { ...values, code: form.code.trim() })),
+      product ? `‘${values.name}’ 상품을 수정했어요.` : `‘${values.name}’ 상품을 추가했어요. 재고 화면에서 수량을 입력해 주세요.`,
+    );
+  };
+  const alert = error && <div className="b-alert" role="alert"><ErrorOutlineRounded fontSize="small" /><span>{error}</span></div>;
+
+  if (confirmDelete) {
+    return (
+      <Modal key="delete" title={`‘${product.prod_nm}’ 상품을 삭제할까요?`} busy={saving} onClose={onClose}>
+        <p className="b-effect">상품과 재고 수량이 지워지고 되돌릴 수 없어요. 지난 판매 기록과 매출은 그대로 남아요.</p>
+        {alert}
+        <div className="b-actions b-end">
+          <button type="button" className="b-btn" onClick={() => { setError(''); setConfirmDelete(false); }} disabled={saving}>돌아가기</button>
+          <button type="button" className="b-btn primary" disabled={saving} onClick={() => run(() => axios.delete(`${URL}/api/delProduct/${encodeURIComponent(product.prod_cd)}`), `‘${product.prod_nm}’ 상품을 삭제했어요.`)}>{saving ? '삭제하는 중' : '상품 삭제'}</button>
         </div>
-      </Box>
+      </Modal>
+    );
+  }
 
-      <Dialog open={open} onClose={() => !saving && setOpen(false)} fullWidth maxWidth="sm">
-        <DialogTitle className="product-dialog-title">Add a Product</DialogTitle>
-        <DialogContent>
-          <p className="product-dialog-description">Enter the product code and prices. The product will also be added to sales and inventory.</p>
-          {error && <div className="sales-message error" role="alert">{error}</div>}
-          <Box component="form" className="product-form" onSubmit={addProduct}>
-            <TextField autoFocus required fullWidth label="Product Code" value={newProduct.code} onChange={(event) => setNewProduct((current) => ({ ...current, code: event.target.value }))} inputProps={{ maxLength: 191 }} />
-            <div className="product-price-fields">
-              <TextField required fullWidth type="number" label="Purchase Price (KRW)" value={newProduct.purprice} onChange={(event) => setNewProduct((current) => ({ ...current, purprice: event.target.value }))} inputProps={{ min: 0, step: 1 }} />
-              <TextField required fullWidth type="number" label="Sale Price (KRW)" value={newProduct.saleprice} onChange={(event) => setNewProduct((current) => ({ ...current, saleprice: event.target.value }))} inputProps={{ min: 0, step: 1 }} />
-            </div>
-            <div className="product-form-actions">
-              <Button type="button" className="refresh-button" onClick={() => setOpen(false)} disabled={saving}>Cancel</Button>
-              <Button type="submit" className="product-add-button" disabled={saving} startIcon={saving ? <CircularProgress size={15} color="inherit" /> : <AddRounded />}>{saving ? 'Adding…' : 'Add Product'}</Button>
-            </div>
-          </Box>
-        </DialogContent>
-      </Dialog>
-    </Box>
+  const complete = form.name.trim() && form.purprice !== '' && form.saleprice !== '';
+  const preview = { pur_price: Number(form.purprice), sale_price: Number(form.saleprice) };
+  const loss = preview.sale_price < preview.pur_price;
+  let hint = '가격을 입력하면 개당 이익을 계산해 드려요.';
+  if (form.purprice !== '' && form.saleprice !== '') {
+    hint = loss
+      ? `매입가보다 싸서 1개 팔 때마다 ${won(preview.pur_price - preview.sale_price)} 손해예요.`
+      : `1개 팔면 ${won(preview.sale_price - preview.pur_price)} 남아요. 마진율 ${rateText(marginRate(preview))}`;
+  }
+
+  return (
+    <Modal key="form" title={product ? '상품 수정' : '상품 추가'} busy={saving} onClose={onClose}>
+      <form className="b-form" onSubmit={submit}>
+        <label className="b-field">상품명<input {...field('name')} maxLength={60} required autoFocus /></label>
+        <div className="b-two">
+          <label className="b-field">매입가(원)<input {...field('purprice', true)} inputMode="numeric" required /></label>
+          <label className="b-field">판매가(원)<input {...field('saleprice', true)} inputMode="numeric" required /></label>
+        </div>
+        <p className={`b-hint${loss && complete ? ' loss' : ''}`} aria-live="polite">{loss && complete && <WarningAmberRounded fontSize="small" />}{hint}</p>
+        {product
+          ? <p className="b-muted">상품 코드 {product.prod_cd} · 가격을 바꿔도 지난 매출은 달라지지 않아요.</p>
+          : <label className="b-field">상품 코드(선택)<input {...field('code')} maxLength={40} placeholder="비워 두면 자동으로 만들어요" /></label>}
+        {alert}
+        <div className="b-actions b-end">
+          {product && <button type="button" className="b-btn b-left" onClick={() => { setError(''); setConfirmDelete(true); }} disabled={saving}>삭제</button>}
+          <button type="button" className="b-btn" onClick={onClose} disabled={saving}>닫기</button>
+          <button type="submit" className="b-btn primary" disabled={saving || !complete}>{saving ? '저장하는 중' : product ? '저장' : '상품 추가'}</button>
+        </div>
+      </form>
+    </Modal>
   );
 }

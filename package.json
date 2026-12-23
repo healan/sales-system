@@ -1,0 +1,12 @@
+{
+  "name": "sales-system",
+  "private": true,
+  "scripts": {
+    "setup": "npm --prefix express ci && npm --prefix react ci",
+    "server": "cd express && node server.js",
+    "client": "npm --prefix react start",
+    "start": "trap 'kill 0' EXIT; npm run server & npm run client",
+    "password": "cd express && node set-password.js",
+    "test": "npm --prefix express test"
+  }
+}

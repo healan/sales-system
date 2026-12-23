@@ -1,0 +1,28 @@
+:root {
+  --sage: #d4dcd3;
+  --mist: #eef1ee;
+  --white: #ffffff;
+  --stone: #d0d3ce;
+  --ink: #222222;
+  --mint: #a4f5a6;
+  --lavender: #b3a1ff;
+  --sage-deep: #bcc7bc;
+
+  --ink-muted: rgba(34, 34, 34, .72);
+  --white-muted: rgba(255, 255, 255, .72);
+  --hatch: repeating-linear-gradient(45deg, rgba(34, 34, 34, .45) 0 1px, transparent 1px 6px);
+  --hatch-on-ink: repeating-linear-gradient(45deg, rgba(255, 255, 255, .28) 0 1px, transparent 1px 6px);
+  --shadow: 0 24px 60px rgba(34, 34, 34, .18);
+
+  --r-card: 32px;
+  --r-tile: 24px;
+  --r-control: 12px;
+  --r-pill: 999px;
+
+  --gap: 20px;
+  --font: Poppins, 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+}
+
+@media (max-width: 720px) {
+  :root { --r-card: 24px; --r-tile: 16px; --gap: 14px; }
+}

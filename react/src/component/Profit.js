@@ -1,182 +1,198 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Box from '@mui/material/Box';
-import CssBaseline from '@mui/material/CssBaseline';
-import Toolbar from '@mui/material/Toolbar';
-import Button from '@mui/material/Button';
-import { DataGrid } from '@mui/x-data-grid';
-import { ArrowBackRounded, AttachMoneyRounded, DownloadRounded, PaidOutlined, ShowChartRounded, SyncRounded } from '@mui/icons-material';
-import NavBarContent from '../layout/Navbar.js';
-import { URL } from '../config.js';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import { ErrorOutlineRounded, WarningAmberRounded } from '@mui/icons-material';
+import { URL } from '../config.js';
+import { addMonths, dayKey, monthKey, monthText, number, shortDate, won } from '../format.js';
+import MonthNav from '../layout/MonthNav.js';
+import Shell from '../layout/Shell.js';
 
-const money = (value) => new Intl.NumberFormat('ko-KR').format(Math.round(Number(value) || 0));
-const currentMonth = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-};
-const previousMonthOf = (month) => {
-  const [year, monthNumber] = month.split('-').map(Number);
-  const date = new Date(year, monthNumber - 2, 1);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-};
+const THRESHOLDS = [5, 10, 15, 20];
+
+const total = (rows) => rows.reduce((sum, row) => ({
+  sales: sum.sales + (Number(row.sales_amt) || 0),
+  margin: sum.margin + (Number(row.margin_amt) || 0),
+}), { sales: 0, margin: 0 });
+// A rate means nothing when returns cancel out the revenue.
+const rateOf = (margin, sales) => (sales > 0 ? (margin / sales) * 100 : null);
+const rateText = (rate) => (rate === null ? '–' : `${rate.toFixed(1)}%`);
 const compareText = (current, previous) => {
-  if (!previous) return 'No previous-month data';
+  if (!(previous > 0)) return '지난달과 비교할 기록이 없어요';
   const change = ((current - previous) / previous) * 100;
-  return `vs. previous month ${change > 0 ? '+' : ''}${change.toFixed(1)}%`;
+  if (Math.abs(change) < 0.5) return '지난달과 비슷해요';
+  return `지난달보다 ${number(Math.abs(change))}% ${change > 0 ? '많아요' : '적어요'}`;
 };
+
+function downloadCsv(month, rows, sums) {
+  const line = (name, code, sales, margin) => [name, code, Math.round(sales), Math.round(margin), rateOf(margin, sales)?.toFixed(1) ?? ''];
+  const lines = [
+    ['상품', '상품 코드', '매출(원)', '총이익(원)', '마진율(%)'],
+    ...rows.map((row) => line(row.prod_nm, row.prod_cd, row.sales_amt, row.margin_amt)),
+    line('합계', '', sums.sales, sums.margin),
+  ];
+  // A leading apostrophe stops spreadsheets from running names such as "=1+1" as formulas.
+  const safe = (value) => (/^[=+@-]/.test(value) && Number.isNaN(Number(value)) ? `'${value}` : String(value));
+  const content = `\uFEFF${lines.map((values) => values.map((value) => `"${safe(value).replace(/"/g, '""')}"`).join(',')).join('\r\n')}`;
+  const url = window.URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8;' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `매출이익_${month}.csv`;
+  link.click();
+  window.URL.revokeObjectURL(url);
+}
 
 export default function Profit() {
-  const navigate = useNavigate();
-  const [rows, setRows] = useState([]);
-  const [previousRows, setPreviousRows] = useState([]);
-  const [dailyRows, setDailyRows] = useState([]);
-  const [month, setMonth] = useState(currentMonth());
-  const [marginThreshold, setMarginThreshold] = useState(10);
+  const [month, setMonth] = useState(() => monthKey(new Date()));
+  const [data, setData] = useState(null); // { rows, previous, daily }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const latestRequest = useRef(0);
 
-  const loadData = useCallback(async (selectedMonth = month) => {
-    if (!/^\d{4}-\d{2}$/.test(selectedMonth)) return;
+  const loadData = useCallback(async () => {
+    const request = ++latestRequest.current; // ignore answers for a month the user already left
     setLoading(true);
     setError('');
     try {
-      const requests = await Promise.all([
-        axios.get(`${URL}/api/srchProfit/${selectedMonth}`),
-        axios.get(`${URL}/api/srchProfit/${previousMonthOf(selectedMonth)}`),
-        axios.get(`${URL}/api/srchProfitDaily/${selectedMonth}`),
-      ]);
-      setRows(requests[0].data.rows || []);
-      setPreviousRows(requests[1].data.rows || []);
-      setDailyRows(requests[2].data.rows || []);
+      const [rows, previous, daily] = (await Promise.all([
+        axios.get(`${URL}/api/srchProfit/${month}`),
+        axios.get(`${URL}/api/srchProfit/${addMonths(month, -1)}`),
+        axios.get(`${URL}/api/srchProfitDaily/${month}`),
+      ])).map((response) => response.data.rows || []);
+      if (request === latestRequest.current) setData({ rows: [...rows].sort((a, b) => b.sales_amt - a.sales_amt), previous, daily });
     } catch (requestError) {
-      setError('Could not load revenue and profit data. Check the server connection.');
+      if (request === latestRequest.current) setError('매출을 불러오지 못했어요. 서버가 켜져 있는지 확인하고 다시 시도해 주세요.');
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   }, [month]);
 
-  useEffect(() => { loadData(month); }, [loadData, month]);
+  useEffect(() => { loadData(); }, [loadData]);
 
-  const totals = useMemo(() => rows.reduce((summary, row) => ({
-    sales: summary.sales + (Number(row.sales_amt) || 0),
-    margin: summary.margin + (Number(row.margin_amt) || 0),
-  }), { sales: 0, margin: 0 }), [rows]);
-  const marginRate = totals.sales ? (totals.margin / totals.sales) * 100 : 0;
-  const previousTotals = useMemo(() => previousRows.reduce((summary, row) => ({
-    sales: summary.sales + (Number(row.sales_amt) || 0),
-    margin: summary.margin + (Number(row.margin_amt) || 0),
-  }), { sales: 0, margin: 0 }), [previousRows]);
-  const lowMarginRows = rows.filter((row) => {
-    const rate = Number(row.sales_amt) ? (Number(row.margin_amt) / Number(row.sales_amt)) * 100 : 0;
-    return rate <= marginThreshold;
-  });
-  const topProducts = [...rows].sort((a, b) => Number(b.sales_amt) - Number(a.sales_amt)).slice(0, 5);
-  const maxSales = Math.max(...topProducts.map((row) => Number(row.sales_amt) || 0), 1);
-  const monthLabel = month ? new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long' }).format(new Date(`${month}-01T00:00:00`)) : '';
-  const dailyTrend = useMemo(() => {
-    if (!month) return [];
-    const [year, monthNumber] = month.split('-').map(Number);
-    const daysInMonth = new Date(year, monthNumber, 0).getDate();
-    const totalsByDay = new Map(dailyRows.map((row) => [Number(String(row.sale_date).slice(-2)), Number(row.sales_amt) || 0]));
-    return Array.from({ length: daysInMonth }, (_, index) => ({ day: index + 1, sales: totalsByDay.get(index + 1) || 0 }));
-  }, [dailyRows, month]);
-  const maxDailySales = Math.max(...dailyTrend.map((day) => day.sales), 1);
-  const trendPoints = dailyTrend.map((day, index) => `${40 + (index * 720) / Math.max(dailyTrend.length - 1, 1)},${150 - (day.sales / maxDailySales) * 120}`).join(' ');
-
-  const exportCsv = () => {
-    const csvRows = [
-      ['Product Code', 'Revenue (KRW)', 'Gross Profit (KRW)', 'Margin Rate (%)'],
-      ...rows.map((row) => [row.prod_cd, Math.round(Number(row.sales_amt) || 0), Math.round(Number(row.margin_amt) || 0), Number(row.sales_amt) ? ((Number(row.margin_amt) / Number(row.sales_amt)) * 100).toFixed(1) : '0.0']),
-      ['Total', Math.round(totals.sales), Math.round(totals.margin), marginRate.toFixed(1)],
-    ];
-    const content = `\uFEFF${csvRows.map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\r\n')}`;
-    const url = window.URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8;' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `revenue-profit_${month}.csv`;
-    link.click();
-    window.URL.revokeObjectURL(url);
-  };
-
-  const columns = [
-    { field: 'rowno', headerName: 'No.', width: 80, sortable: false, align: 'center', headerAlign: 'center' },
-    { field: 'prod_cd', headerName: 'Product Code', flex: 1, minWidth: 160 },
-    { field: 'sales_amt', headerName: 'Revenue', width: 210, align: 'right', headerAlign: 'right', valueFormatter: ({ value }) => `${money(value)} KRW` },
-    { field: 'margin_amt', headerName: 'Gross Profit', width: 210, align: 'right', headerAlign: 'right', valueFormatter: ({ value }) => `${money(value)} KRW` },
-    { field: 'margin_rate', headerName: 'Margin Rate', width: 130, align: 'right', headerAlign: 'right', valueGetter: ({ row }) => Number(row.sales_amt) ? (Number(row.margin_amt) / Number(row.sales_amt)) * 100 : 0, renderCell: ({ value }) => <span className={Number(value) <= marginThreshold ? 'margin-rate low' : 'margin-rate'}>{Number(value).toFixed(1)}%</span> },
-  ];
+  const sums = data && total(data.rows);
+  const previous = data && total(data.previous);
+  const previousRate = previous && rateOf(previous.margin, previous.sales);
+  let emptyText = `${monthText(month)}에는 판매 기록이 없어요.`;
+  if (loading) emptyText = '불러오는 중이에요';
+  else if (!data) emptyText = '불러오지 못했어요';
 
   return (
-    <Box className="dashboard-shell" sx={{ display: 'flex' }}>
-      <CssBaseline />
-      <NavBarContent />
-      <Box component="main" className="dashboard-main">
-        <Toolbar />
-        <div className="dashboard-content profit-content">
-          <header className="dashboard-heading">
-            <div>
-              <div className="eyebrow">REVENUE &amp; PROFIT <span className="eyebrow-dot" /></div>
-              <h1>Revenue &amp; Profit</h1>
-              <p>Review revenue and product profitability for {monthLabel || 'the selected month'}.</p>
-            </div>
-            <div className="heading-actions">
-              <label className="profit-month-picker"><span>Month</span><input aria-label="Select month" type="month" value={month} max={currentMonth()} onChange={(event) => { if (event.target.value) setMonth(event.target.value); }} /></label>
-              <Button className="refresh-button" onClick={() => loadData(month)} disabled={loading || !month} startIcon={<SyncRounded />}>Apply</Button>
-              <Button className="refresh-button" onClick={exportCsv} disabled={loading || !rows.length} startIcon={<DownloadRounded />}>Export CSV</Button>
-              <Button className="refresh-button" onClick={() => navigate('/home')} startIcon={<ArrowBackRounded />}>Dashboard</Button>
-            </div>
-          </header>
+    <Shell>
+      <header className="b-head">
+        <div><h1>매출·이익</h1><p className="b-muted">총이익은 매출에서 상품 매입가만 뺀 금액이에요</p></div>
+        <MonthNav month={month} onChange={(next) => { setData(null); setMonth(next); }} />
+      </header>
 
-          <section className="metric-grid profit-metrics" aria-label="Revenue and profit summary">
-            <article className="metric-card"><div className="metric-top"><span>Total Revenue</span><span className="metric-icon blue"><AttachMoneyRounded /></span></div><strong className="metric-value">{money(totals.sales)} KRW</strong><span className="metric-note">{monthLabel} · {compareText(totals.sales, previousTotals.sales)}</span></article>
-            <article className="metric-card"><div className="metric-top"><span>Gross Profit</span><span className="metric-icon green"><ShowChartRounded /></span></div><strong className="metric-value">{money(totals.margin)} KRW</strong><span className="metric-note">Revenue minus purchase cost · {compareText(totals.margin, previousTotals.margin)}</span></article>
-            <article className="metric-card"><div className="metric-top"><span>Average Margin</span><span className="metric-icon purple"><PaidOutlined /></span></div><strong className="metric-value">{marginRate.toFixed(1)}%</strong><span className="metric-note">Gross profit ÷ total revenue</span></article>
-            <article className="metric-card"><div className="metric-top"><span>Products Sold</span><span className="metric-icon orange"><PaidOutlined /></span></div><strong className="metric-value">{money(rows.length)}</strong><span className="metric-note">Products with sales this month</span></article>
-          </section>
+      {error && <div className="b-alert" role="alert"><ErrorOutlineRounded fontSize="small" /><span>{error}</span><button type="button" onClick={loadData}>다시 시도</button></div>}
 
-          <section className="panel daily-trend-panel">
-            <div className="panel-heading">
-              <div><span className="panel-kicker">DAILY TREND</span><h2>Daily Revenue</h2></div>
-              <span className="profit-chart-caption">{monthLabel}</span>
-            </div>
-            {dailyRows.length ? <div className="daily-chart">
-              <div className="daily-chart-total"><span>Revenue this month</span><strong>{money(totals.sales)} KRW</strong></div>
-              <svg viewBox="0 0 800 190" role="img" aria-label={`${monthLabel} daily revenue`} preserveAspectRatio="none">
-                <line x1="40" y1="150" x2="760" y2="150" className="chart-axis" />
-                <line x1="40" y1="90" x2="760" y2="90" className="chart-gridline" />
-                <polyline points={trendPoints} className="daily-chart-line" />
-                {dailyTrend.filter((day) => day.sales > 0).map((day) => <circle key={day.day} cx={40 + ((day.day - 1) * 720) / Math.max(dailyTrend.length - 1, 1)} cy={150 - (day.sales / maxDailySales) * 120} r="3.5" className="daily-chart-dot"><title>Day {day.day} · {money(day.sales)} KRW</title></circle>)}
-              </svg>
-              <div className="daily-chart-labels"><span>Day 1</span><span>Day 8</span><span>Day 15</span><span>Day 22</span><span>Day {dailyTrend.length}</span></div>
-            </div> : <div className="empty-state">{loading ? 'Loading data…' : 'No daily sales history yet. Trends will appear after sales are recorded.'}</div>}
-          </section>
+      <div className="b-grid">
+        <section className="b-card ink w7">
+          <h2>{Number(month.slice(5))}월 매출</h2>
+          <div className="b-figure-top">
+            <p className="b-num xl">{sums ? won(sums.sales) : '–'}</p>
+            <p className="b-muted">{sums ? compareText(sums.sales, previous.sales) : ''}</p>
+          </div>
+          {data?.daily.length ? <DailyChart key={month} month={month} daily={data.daily} /> : <p className="b-empty b-muted">{emptyText}</p>}
+        </section>
 
-          <section className="profit-chart-panel panel">
-            <div className="panel-heading">
-              <div><span className="panel-kicker">MONTHLY PERFORMANCE</span><h2>Revenue by Product</h2></div>
-              <span className="profit-chart-caption">Top 5 products by revenue</span>
-            </div>
-            {topProducts.length ? <div className="bar-list profit-bar-list">{topProducts.map((row, index) => <div className="bar-row" key={row.prod_cd}>
-              <div className="bar-label"><span className="bar-rank">{String(index + 1).padStart(2, '0')}</span><span>{row.prod_cd}</span><strong>{money(row.sales_amt)} KRW</strong></div>
-              <div className="bar-track"><div className={`bar-fill fill-${index}`} style={{ width: `${Math.max(4, (Number(row.sales_amt) / maxSales) * 100)}%` }} /></div>
-            </div>)}</div> : <div className="empty-state">{loading ? 'Loading data…' : 'No revenue data for the selected month.'}</div>}
-          </section>
+        <section className="b-card w5">
+          <h2>이익</h2>
+          <div className="b-tiles stack">
+            <div className="b-tile mint"><p>매출 총이익</p><div><p className="b-num lg">{sums ? won(sums.margin) : '–'}</p><p className="b-muted">{sums ? compareText(sums.margin, previous.margin) : ''}</p></div></div>
+            <div className="b-tile lavender"><p>마진율</p><div><p className="b-num lg">{sums ? rateText(rateOf(sums.margin, sums.sales)) : '–'}</p><p className="b-muted">{previousRate === null ? '' : `지난달 ${rateText(previousRate)}`}</p></div></div>
+          </div>
+        </section>
 
-          <section className="panel profit-table-panel">
-            <div className="panel-heading profit-table-heading">
-              <div><span className="panel-kicker">PRODUCT BREAKDOWN</span><h2>Revenue &amp; Profit by Product</h2></div>
-              <label className="margin-threshold">Low-margin threshold <select value={marginThreshold} onChange={(event) => setMarginThreshold(Number(event.target.value))}><option value={5}>5%</option><option value={10}>10%</option><option value={15}>15%</option><option value={20}>20%</option></select></label>
-            </div>
-            {!!lowMarginRows.length && <div className="low-margin-alert" role="status"><strong>Review margins · {lowMarginRows.length} products</strong><span>{lowMarginRows.slice(0, 5).map((row) => row.prod_cd).join(', ')}{lowMarginRows.length > 5 ? ' and more' : ''} have a margin at or below {marginThreshold}%.</span></div>}
-            {error && <div className="sales-message error" role="alert">{error}</div>}
-            <div className="sales-grid-wrap profit-grid-wrap">
-              <DataGrid rows={rows} columns={columns} getRowId={(row) => row.prod_cd} autoHeight loading={loading} disableSelectionOnClick disableColumnMenu pageSize={10} rowsPerPageOptions={[10, 25, 50]} localeText={{ noRowsLabel: loading ? 'Loading data…' : 'No sales for the selected month.' }} />
-            </div>
-            <div className="profit-table-footer"><span>{money(rows.length)} products</span><span>Revenue <strong>{money(totals.sales)} KRW</strong></span><span>Gross Profit <strong>{money(totals.margin)} KRW</strong></span></div>
-          </section>
+        <ProductTable rows={data?.rows} sums={sums} emptyText={emptyText} onDownload={() => downloadCsv(month, data.rows, sums)} />
+      </div>
+    </Shell>
+  );
+}
+
+function DailyChart({ month, daily }) {
+  const [year, monthNumber] = month.split('-').map(Number);
+  const byDate = new Map(daily.map((row) => [row.sale_date, row]));
+  const days = Array.from({ length: new Date(year, monthNumber, 0).getDate() }, (_, index) => {
+    const key = dayKey(new Date(year, monthNumber - 1, index + 1));
+    return { key, sales: Number(byDate.get(key)?.sales_amt) || 0, margin: Number(byDate.get(key)?.margin_amt) || 0 };
+  });
+  const [active, setActive] = useState(() => days.reduce((best, day, index) => (day.sales > days[best].sales ? index : best), 0));
+  const container = useRef(null);
+
+  // Days with more returns than sales go below the zero line.
+  const high = Math.max(...days.map((day) => day.sales), 0);
+  const low = Math.min(...days.map((day) => day.sales), 0);
+  const percent = (value) => `${(value / (high - low || 1)) * 100}%`;
+  const zero = percent(-low);
+  const describe = (day) => `${shortDate(day.key)} 매출 ${won(day.sales)}, 이익 ${won(day.margin)}`;
+  const move = (event) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = Math.max(0, Math.min(days.length - 1, active + step));
+    setActive(next);
+    container.current.querySelectorAll('button')[next].focus();
+  };
+
+  return (
+    <div className="b-bottom">
+      <div className="b-days" ref={container} role="group" aria-label="일별 매출, 좌우 화살표로 날짜 이동" onKeyDown={move}>
+        {days.map((day, index) => <button type="button" key={day.key} className={`b-day${index === active ? ' on' : ''}`} tabIndex={index === active ? 0 : -1} aria-label={describe(day)} onMouseEnter={() => setActive(index)} onFocus={() => setActive(index)} onClick={() => setActive(index)}>
+          {day.sales > 0 && <i className="b-sales" style={{ bottom: zero, height: percent(day.sales) }} />}
+          {day.sales > 0 && day.margin > 0 && <i className="b-profit" style={{ bottom: zero, height: percent(Math.min(day.margin, day.sales)) }} />}
+          {day.sales < 0 && <i className="b-loss" style={{ bottom: percent(day.sales - low), height: percent(-day.sales) }} />}
+        </button>)}
+        <div className="b-zero" style={{ bottom: zero }} />
+      </div>
+      <p className="b-axis b-muted" aria-hidden="true"><span>1일</span><span>{Math.ceil(days.length / 2)}일</span><span>{days.length}일</span></p>
+      <p className="b-readout">{describe(days[active])}</p>
+      <div className="b-legend b-muted">
+        <span><i className="b-sales" />매출</span>
+        <span><i className="b-profit" />그중 이익</span>
+        {low < 0 && <span><i className="b-loss" />반품이 더 많은 날</span>}
+      </div>
+    </div>
+  );
+}
+
+function ProductTable({ rows, sums, emptyText, onDownload }) {
+  const [threshold, setThreshold] = useState(10);
+  const isLow = (row) => {
+    const rate = rateOf(row.margin_amt, row.sales_amt);
+    return rate !== null && rate <= threshold;
+  };
+  const lowCount = (rows || []).filter(isLow).length;
+
+  return (
+    <section className="b-card white w12">
+      <div className="b-row"><h2>상품별 매출</h2><button type="button" className="b-btn" onClick={onDownload} disabled={!rows?.length}>엑셀용 파일 받기</button></div>
+      {rows?.length ? <>
+        <div className="b-setting">
+          <span className="b-muted" id="threshold-label">마진율이 이 값 이하면 표시</span>
+          <div className="b-seg light" role="group" aria-labelledby="threshold-label">
+            {THRESHOLDS.map((value) => <button type="button" key={value} aria-pressed={threshold === value} onClick={() => setThreshold(value)}>{value}%</button>)}
+          </div>
+          <span className="b-muted" aria-live="polite">{lowCount ? `상품 ${lowCount}개가 해당돼요` : '해당하는 상품이 없어요'}</span>
         </div>
-      </Box>
-    </Box>
+        <table className="b-table b-margin">
+          <thead><tr><th>상품</th><th className="r">매출</th><th className="r">매출 비중</th><th className="r">총이익</th><th className="r">마진율</th></tr></thead>
+          <tbody>{rows.map((row) => {
+            const rate = rateText(rateOf(row.margin_amt, row.sales_amt));
+            return <tr key={row.prod_cd}>
+              <td>{row.prod_nm}</td>
+              <td className="r">{won(row.sales_amt)}</td>
+              <td className="r share">{sums.sales > 0 && row.sales_amt > 0 ? `${((row.sales_amt / sums.sales) * 100).toFixed(1)}%` : '–'}</td>
+              <td className="r gain"><span className="b-unit">총이익 </span>{won(row.margin_amt)}</td>
+              <td className="r rate">{isLow(row) ? <span className="b-badge check"><WarningAmberRounded />{rate}</span> : rate}</td>
+            </tr>;
+          })}</tbody>
+          <tfoot><tr>
+            <td>합계</td>
+            <td className="r">{won(sums.sales)}</td>
+            <td className="share" />
+            <td className="r gain"><span className="b-unit">총이익 </span>{won(sums.margin)}</td>
+            <td className="r rate">{rateText(rateOf(sums.margin, sums.sales))}</td>
+          </tr></tfoot>
+        </table>
+      </> : <p className="b-empty">{emptyText}</p>}
+    </section>
   );
 }

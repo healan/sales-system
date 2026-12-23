@@ -1,102 +1,54 @@
-import React, { useState } from 'react';
-import Box from '@mui/material/Box';
-import CssBaseline from '@mui/material/CssBaseline';
-import NavBarContent from '../layout/Navbar.js';
-import { createTheme, ThemeProvider } from '@mui/material/styles';
-import Toolbar from '@mui/material/Toolbar';
-import Container from '@mui/material/Container';
-import Button from '@mui/material/Button';
-import TextField from '@mui/material/TextField';
-import CircularProgress from '@mui/material/CircularProgress';
-import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
-import { URL } from '../config.js';
-export default function Login(){
-    const mdTheme = createTheme({
-        palette: {
-            primary: { main: '#344a63', dark: '#263447', contrastText: '#ffffff' },
-            background: { default: '#f5f7fb', paper: '#ffffff' },
-        },
-        shape: { borderRadius: 9 },
-    });
-    const navigate = useNavigate();
-    const [error, setError] = useState('');
-    const [loading, setLoading] = useState(false);
-    
-    const handleSubmit = async (event) => {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        setError('');
-        setLoading(true);
-        try {
-            const response = await axios.post(`${URL}/api/login/`, {
-                username: data.get('id'),
-                password: data.get('password'),
-            });
-            if (response.data.authenticated) navigate('/home');
-            else setError('Invalid username or password.');
-        } catch (requestError) {
-            setError(requestError.response?.status === 401
-                ? 'Invalid username or password.'
-                : 'Could not reach the sign-in service. Check that the server is running.');
-        } finally {
-            setLoading(false);
-        }
-      };
-    return (  
-        <>
-        <ThemeProvider theme={mdTheme}>
-          <Box sx={{ display: 'flex' }}>
-            <CssBaseline />
-            <NavBarContent />
-            <Box component="main" className="login-main">
-              <Toolbar sx={{ minHeight: '68px !important' }} />
-              <Container maxWidth="sm" className="login-container">
-                    <Box className="login-card">
-                      <div className="login-heading">
-                        <span className="login-mark">PS</span>
-                        <span className="login-eyebrow">PRODUCT SALES SYSTEM</span>
-                        <h1>Sign in</h1>
-                        <p>Sign in to view your product sales dashboard.</p>
-                      </div>
-                      <Box component="form" noValidate onSubmit={handleSubmit} className="login-form">
-                        <TextField
-                            required
-                            fullWidth
-                            id="id"
-                            label="Username"
-                            name="id"
-                            autoComplete="id"
-                            autoFocus
-                            className="login-field"
-                        />
-                        <TextField
-                            required
-                            fullWidth
-                            name="password"
-                            label="Password"
-                            type="password"
-                            id="password"
-                            autoComplete="current-password"
-                            className="login-field"
-                        />
-                        {error && <div className="login-error" role="alert">{error}</div>}
-                        <Button
-                            type="submit"
-                            fullWidth
-                            variant="contained"
-                            className="login-submit"
-                            disabled={loading}
-                            startIcon={loading ? <CircularProgress size={16} color="inherit" /> : null}
-                        >
-                            {loading ? 'Signing in…' : 'Sign in'}
-                        </Button>
-                      </Box>
-                    </Box>
-              </Container>
-            </Box>
-          </Box>
-        </ThemeProvider>
-        </>
-      );
-};
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { ErrorOutlineRounded } from '@mui/icons-material';
+import { getUsername, signIn } from '../api.js';
+import '../bento.css';
+
+export default function Login() {
+  const navigate = useNavigate();
+  const { state } = useLocation(); // set when a screen sent the user here to sign in
+  const target = state?.from || '/home';
+  const [error, setError] = useState(state?.expired ? '로그인이 풀렸어요. 다시 로그인해 주세요.' : '');
+  const [loading, setLoading] = useState(false);
+
+  // Already signed in: skip this screen.
+  useEffect(() => {
+    getUsername().then((username) => { if (username) navigate(target, { replace: true }); }).catch(() => {});
+  }, [navigate, target]);
+
+  const submit = async (event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setError('');
+    setLoading(true);
+    try {
+      await signIn(form.get('id'), form.get('password'));
+      navigate(target, { replace: true });
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || '서버에 연결하지 못했어요. 서버가 켜져 있는지 확인해 주세요.');
+      setLoading(false);
+    }
+  };
+
+  return (
+    <main className="bento-app b-login">
+      <div className="b-login-card">
+        <section className="b-login-side">
+          <div><h1>판매 관리</h1><p>오늘 판 것, 남은 재고, 번 돈을 한눈에 봐요.</p></div>
+          <svg viewBox="0 0 240 120" aria-hidden="true">
+            <rect x="0" y="66" width="72" height="54" rx="12" /><rect x="84" y="36" width="72" height="84" rx="12" /><rect x="168" y="0" width="72" height="120" rx="12" />
+          </svg>
+        </section>
+        <section className="b-login-main">
+          <h2>로그인</h2>
+          <form className="b-form" onSubmit={submit}>
+            <label className="b-field">아이디<input name="id" autoComplete="username" autoCapitalize="none" required autoFocus /></label>
+            <label className="b-field">비밀번호<input name="password" type="password" autoComplete="current-password" required /></label>
+            {error && <div className="b-alert" role="alert"><ErrorOutlineRounded fontSize="small" /><span>{error}</span></div>}
+            <button type="submit" className="b-btn primary" disabled={loading}>{loading ? '확인하는 중' : '로그인'}</button>
+          </form>
+        </section>
+      </div>
+    </main>
+  );
+}

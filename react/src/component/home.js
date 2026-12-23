@@ -1,135 +1,215 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
+import { ErrorOutlineRounded, RefreshRounded } from '@mui/icons-material';
 import { URL } from '../config.js';
-import NavBarContent from '../layout/Navbar.js';
-import Box from '@mui/material/Box';
-import CssBaseline from '@mui/material/CssBaseline';
-import Toolbar from '@mui/material/Toolbar';
-import Button from '@mui/material/Button';
-import {
-  ArrowForwardRounded, AttachMoneyRounded, Inventory2Outlined,
-  LocalMallOutlined, LogoutRounded, PaymentsOutlined, ShowChartRounded,
-} from '@mui/icons-material';
+import { dayKey, longDate, monthKey, number, shortDate, won } from '../format.js';
+import Shell from '../layout/Shell.js';
+import { LOW_STOCK, SaleBadge, StockBadge } from './badges.js';
 
-const money = (value) => new Intl.NumberFormat('ko-KR').format(Math.round(Number(value) || 0));
+const MONTHS_SHOWN = 4;
+const DAYS_SHOWN = 7;
+
+const sumRows = (rows) => rows.reduce((total, row) => ({
+  sales: total.sales + (Number(row.sales_amt) || 0),
+  margin: total.margin + (Number(row.margin_amt) || 0),
+}), { sales: 0, margin: 0 });
+
+async function fetchDashboard() {
+  const today = new Date();
+  // Oldest first, so the last one is the current month.
+  const months = Array.from({ length: MONTHS_SHOWN }, (_, index) => new Date(today.getFullYear(), today.getMonth() - (MONTHS_SHOWN - 1 - index), 1));
+  const recentMonths = months.slice(-2).map(monthKey);
+  const rowsOf = (path) => axios.get(`${URL}/api/${path}`).then((response) => response.data.rows || []);
+  const results = await Promise.allSettled([
+    rowsOf('srchInventory/'),
+    Promise.all(months.map((month) => rowsOf(`srchProfit/${monthKey(month)}`))),
+    Promise.all(recentMonths.map((month) => rowsOf(`srchProfitDaily/${month}`))),
+    Promise.all(recentMonths.map((month) => rowsOf(`srchSales/${month}`))),
+  ]);
+  const [inventory, profits, daily, sales] = results.map((result) => (result.status === 'fulfilled' ? result.value : null));
+
+  const dailyByDate = new Map((daily || []).flat().map((row) => [row.sale_date, row]));
+  return {
+    failed: results.some((result) => result.status === 'rejected'),
+    today,
+    inventory,
+    products: profits && profits[MONTHS_SHOWN - 1],
+    monthly: profits && months.map((month, index) => ({ key: monthKey(month), label: `${month.getMonth() + 1}월`, ...sumRows(profits[index]) })),
+    daily: daily && Array.from({ length: DAYS_SHOWN }, (_, index) => {
+      const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (DAYS_SHOWN - 1 - index));
+      const row = dailyByDate.get(dayKey(day));
+      return { key: dayKey(day), label: `${day.getDate()}일`, ...sumRows(row ? [row] : []) };
+    }),
+    recent: sales && [...sales[1], ...sales[0]].slice(0, 5),
+  };
+}
 
 export default function Home() {
-  const navigate = useNavigate();
-  const [products, setProducts] = useState([]);
-  const [inventory, setInventory] = useState([]);
-  const [profit, setProfit] = useState([]);
-  const [updatedAt, setUpdatedAt] = useState(new Date());
+  const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const loadDashboard = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
-    const month = new Date();
-    const monthKey = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`;
-    const results = await Promise.allSettled([
-      axios.get(`${URL}/api/srchQuantity/`),
-      axios.get(`${URL}/api/srchInventory/`),
-      axios.get(`${URL}/api/srchProfit/${monthKey}`),
-    ]);
-    if (results[0].status === 'fulfilled') setProducts(results[0].value.data.rows || []);
-    if (results[1].status === 'fulfilled') setInventory(results[1].value.data.rows || []);
-    if (results[2].status === 'fulfilled') setProfit(results[2].value.data.rows || []);
-    setUpdatedAt(new Date());
+    setData(await fetchDashboard());
     setLoading(false);
-  };
+  }, []);
 
-  useEffect(() => { loadDashboard(); }, []);
+  useEffect(() => { load(); }, [load]);
 
-  const totals = useMemo(() => ({
-    sales: profit.reduce((sum, row) => sum + (Number(row.sales_amt) || 0), 0),
-    margin: profit.reduce((sum, row) => sum + (Number(row.margin_amt) || 0), 0),
-    units: products.reduce((sum, row) => sum + (Number(row.sale_cnt) || 0), 0),
-    lowStock: inventory.filter((row) => Number(row.invt_cnt) <= 5).length,
-  }), [profit, products, inventory]);
+  const today = data?.today || new Date();
+  const lowStock = data?.inventory
+    ? data.inventory.filter((row) => Number(row.invt_cnt) <= LOW_STOCK).sort((a, b) => a.invt_cnt - b.invt_cnt)
+    : null;
+  const soldOut = lowStock ? lowStock.filter((row) => Number(row.invt_cnt) <= 0).length : 0;
 
-  const topProducts = [...profit].sort((a, b) => Number(b.sales_amt) - Number(a.sales_amt)).slice(0, 5);
-  const maxSales = Math.max(...topProducts.map((row) => Number(row.sales_amt) || 0), 1);
-  const monthLabel = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long' }).format(new Date());
-  const actions = [
-    { title: 'Enter Sales', detail: 'Record sales quantities for your products', icon: <LocalMallOutlined />, path: '/sales', tone: 'blue' },
-    { title: 'Revenue & Profit', detail: 'Review monthly performance by product', icon: <ShowChartRounded />, path: '/profit', tone: 'green' },
-    { title: 'Manage Products', detail: 'Maintain products and selling prices', icon: <Inventory2Outlined />, path: '/product', tone: 'purple' },
-    { title: 'Current Inventory', detail: 'Review stock and record incoming units', icon: <PaymentsOutlined />, path: '/inventory', tone: 'orange' },
-  ];
+  let headline = '오늘의 가게 현황';
+  if (soldOut) headline = `품절된 상품이 ${soldOut}개 있어요`;
+  else if (lowStock?.length) headline = `곧 떨어질 상품이 ${lowStock.length}개 있어요`;
+  else if (data?.inventory?.length) headline = '재고가 모두 넉넉해요';
 
   return (
-    <Box className="dashboard-shell" sx={{ display: 'flex' }}>
-      <CssBaseline />
-      <NavBarContent />
-      <Box component="main" className="dashboard-main">
-        <Toolbar />
-        <div className="dashboard-content">
-          <header className="dashboard-heading">
-            <div>
-              <div className="eyebrow">OVERVIEW <span className="eyebrow-dot" /></div>
-              <h1>Welcome back. Here's your overview.</h1>
-              <p>Review sales and inventory for {monthLabel}.</p>
-            </div>
-            <div className="heading-actions">
-              <Button className="refresh-button" onClick={loadDashboard} disabled={loading} startIcon={<ShowChartRounded />}>
-                {loading ? 'Loading…' : 'Refresh'}
-              </Button>
-              <Button className="refresh-button logout-button" onClick={() => navigate('/')} startIcon={<LogoutRounded />}>Log out</Button>
-            </div>
-          </header>
-
-          <section className="metric-grid" aria-label="Key metrics">
-            <MetricCard title="Revenue This Month" value={`${money(totals.sales)} KRW`} icon={<AttachMoneyRounded />} tone="blue" note="Month-to-date revenue" />
-            <MetricCard title="Gross Profit" value={`${money(totals.margin)} KRW`} icon={<ShowChartRounded />} tone="green" note="Revenue minus purchase cost" />
-            <MetricCard title="Units Sold" value={`${money(totals.units)} units`} icon={<LocalMallOutlined />} tone="purple" note="Registered sales quantity" />
-            <MetricCard title="Low-Stock Products" value={`${money(totals.lowStock)}`} icon={<Inventory2Outlined />} tone="orange" note="5 units or fewer" />
-          </section>
-
-          <section className="dashboard-panels">
-            <article className="panel sales-panel">
-              <div className="panel-heading">
-                <div><span className="panel-kicker">PERFORMANCE</span><h2>Revenue by Product</h2></div>
-                <button className="text-link" onClick={() => navigate('/profit')}>View details <ArrowForwardRounded /></button>
-              </div>
-              {topProducts.length ? <div className="bar-list">
-                {topProducts.map((row, index) => <div className="bar-row" key={row.prod_cd}>
-                  <div className="bar-label"><span className="bar-rank">{String(index + 1).padStart(2, '0')}</span><span>{row.prod_cd}</span><strong>{money(row.sales_amt)} KRW</strong></div>
-                  <div className="bar-track"><div className={`bar-fill fill-${index}`} style={{ width: `${Math.max(4, (Number(row.sales_amt) / maxSales) * 100)}%` }} /></div>
-                </div>)}
-              </div> : <EmptyState loading={loading} text="No revenue data for this month." />}
-              <div className="panel-footnote">{monthLabel} · Top 5 products by revenue</div>
-            </article>
-
-            <article className="panel inventory-panel">
-              <div className="panel-heading">
-                <div><span className="panel-kicker">INVENTORY</span><h2>Stock Overview</h2></div>
-                <button className="text-link" onClick={() => navigate('/inventory')}>View all <ArrowForwardRounded /></button>
-              </div>
-              <div className="stock-summary"><span className="stock-icon"><Inventory2Outlined /></span><div><strong>{money(inventory.length)}<small>products</small></strong><span>Products tracked</span></div><div className="stock-divider" /><div><strong className={totals.lowStock ? 'stock-warning' : ''}>{money(totals.lowStock)}<small>products</small></strong><span>Low stock</span></div></div>
-              <div className="stock-list">
-                {inventory.length ? inventory.slice(0, 4).map((row) => {
-                  const count = Number(row.invt_cnt) || 0;
-                  return <div className="stock-row" key={row.prod_cd}><span className="stock-product"><i className={count <= 5 ? 'stock-indicator warning' : 'stock-indicator'} />{row.prod_cd}</span><span className={count <= 5 ? 'stock-count warning-text' : 'stock-count'}>{money(count)} units</span></div>;
-                }) : <EmptyState loading={loading} text="No inventory has been added yet." />}
-              </div>
-            </article>
-          </section>
-
-          <section className="quick-section">
-            <div className="quick-heading"><div><span className="panel-kicker">QUICK ACCESS</span><h2>Quick Actions</h2></div><span className="updated-label">Last updated {updatedAt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</span></div>
-            <div className="action-grid">{actions.map((action) => <button className="action-card" key={action.path} onClick={() => navigate(action.path)}><span className={`action-icon ${action.tone}`}>{action.icon}</span><span className="action-copy"><strong>{action.title}</strong><small>{action.detail}</small></span><ArrowForwardRounded className="action-arrow" /></button>)}</div>
-          </section>
-          <footer className="dashboard-footer">Product Sales Information System <span>·</span> Your business overview at a glance</footer>
+    <Shell>
+      <header className="b-head">
+        <div>
+          <h1>{headline}</h1>
+          <p className="b-muted">{longDate(today)}</p>
         </div>
-      </Box>
-    </Box>
+        <div className="b-actions">
+          <button type="button" className="b-btn round" onClick={load} disabled={loading} aria-label="새로고침" title="새로고침"><RefreshRounded fontSize="small" /></button>
+          <Link className="b-btn primary" to="/sales">판매 입력</Link>
+        </div>
+      </header>
+
+      {data?.failed && <div className="b-alert" role="alert"><ErrorOutlineRounded fontSize="small" /><span>일부 정보를 불러오지 못했어요. 서버가 켜져 있는지 확인하고 새로고침해 주세요.</span></div>}
+
+      <div className="b-grid">
+        <SalesCard monthly={data?.monthly} daily={data?.daily} loading={loading} />
+        <StockCard total={data?.inventory?.length} lowStock={lowStock} loading={loading} />
+        <SummaryCard monthly={data?.monthly} />
+        <TopProductsCard products={data?.products} loading={loading} />
+        <RecentCard rows={data?.recent} loading={loading} />
+      </div>
+    </Shell>
   );
 }
 
-function MetricCard({ title, value, icon, tone, note }) {
-  return <article className="metric-card"><div className="metric-top"><span>{title}</span><span className={`metric-icon ${tone}`}>{icon}</span></div><strong className="metric-value">{value}</strong><span className="metric-note">{note}</span></article>;
+const emptyText = (loading, known, text) => {
+  if (loading) return '불러오는 중이에요';
+  return known ? text : '불러오지 못했어요';
+};
+
+function SalesCard({ monthly, daily, loading }) {
+  const [period, setPeriod] = useState('month');
+  const [activeKey, setActiveKey] = useState(null);
+  const points = period === 'month' ? monthly : daily;
+  const best = Math.max(...(points || []).map((point) => point.sales), 0);
+  const active = points && (points.find((point) => point.key === activeKey) || points[points.length - 1]);
+  const total = points && (period === 'month' ? points[points.length - 1].sales : sumRows(points.map((point) => ({ sales_amt: point.sales }))).sales);
+  const height = (value) => `${best > 0 ? Math.max(0, Math.min(100, (value / best) * 100)) : 0}%`;
+  const describe = (point) => `${point.label} 매출 ${won(point.sales)}, 이익 ${won(point.margin)}`;
+  const choose = (next) => { setPeriod(next); setActiveKey(null); };
+
+  return (
+    <section className="b-card ink w7">
+      <div className="b-row">
+        <h2>매출 흐름</h2>
+        <div className="b-seg" role="group" aria-label="기간">
+          <button type="button" aria-pressed={period === 'month'} onClick={() => choose('month')}>월별</button>
+          <button type="button" aria-pressed={period === 'day'} onClick={() => choose('day')}>일별</button>
+        </div>
+      </div>
+      <div className="b-stats">
+        <div>
+          <p className="b-muted">{period === 'month' ? '이번 달 매출' : `최근 ${DAYS_SHOWN}일 매출`}</p>
+          <p className="b-num xl">{points ? won(total) : '–'}</p>
+          <div className="b-legend b-muted">
+            <span><i className="b-sales" />매출</span>
+            <span><i className="b-profit" />그중 이익</span>
+            {best > 0 && <span><i className="b-hatch" />최고 {period === 'month' ? '월' : '일'} 매출까지</span>}
+          </div>
+        </div>
+        {best > 0 ? <div>
+          <div className="b-cols">
+            {points.map((point) => <button type="button" key={point.key} className={`b-col${point === active ? ' on' : ''}`} aria-label={describe(point)} onMouseEnter={() => setActiveKey(point.key)} onFocus={() => setActiveKey(point.key)} onClick={() => setActiveKey(point.key)}>
+              <span><i className="b-sales" style={{ height: height(point.sales) }} /><i className="b-profit" style={{ height: height(Math.min(point.margin, point.sales)) }} /></span>
+              <small>{point.label}</small>
+            </button>)}
+          </div>
+          <p className="b-readout b-muted">{describe(active)}</p>
+        </div> : <p className="b-muted">{emptyText(loading, points, '이 기간에는 판매 기록이 없어요. 판매를 입력하면 그래프가 나타나요.')}</p>}
+      </div>
+    </section>
+  );
 }
 
-function EmptyState({ loading, text }) {
-  return <div className="empty-state">{loading ? 'Loading data…' : text}</div>;
+function StockCard({ total, lowStock, loading }) {
+  return (
+    <section className="b-card w5">
+      <div className="b-row"><h2>채워야 할 재고</h2>{lowStock?.length > 4 && <span className="b-muted">모두 {lowStock.length}개</span>}</div>
+      {lowStock?.length ? <ul className="b-list">
+        {lowStock.slice(0, 4).map((row) => <li key={row.prod_cd}>
+          <span>{row.prod_nm}</span>
+          <StockBadge count={row.invt_cnt} />
+        </li>)}
+      </ul> : <p className="b-empty">{emptyText(loading, lowStock, total ? `모든 상품이 ${LOW_STOCK}개보다 많이 남아 있어요.` : '등록된 상품이 없어요. 상품부터 추가해 주세요.')}</p>}
+      <Link className="b-btn b-bottom" to={total === 0 ? '/product' : '/inventory'}>{total === 0 ? '상품 추가' : '입고 등록'}</Link>
+    </section>
+  );
+}
+
+function SummaryCard({ monthly }) {
+  const current = monthly?.[monthly.length - 1];
+  const previous = monthly?.[monthly.length - 2];
+  const ratio = previous?.sales > 0 ? Math.round((current.sales / previous.sales) * 100) : null;
+  return (
+    <section className="b-card w5">
+      <h2>이번 달 요약</h2>
+      <div className="b-tiles">
+        <div className="b-tile mint">
+          <div><p className="b-muted">지난달 매출 대비</p><p className="b-num lg">{ratio === null ? '–' : `${number(ratio)}%`}</p></div>
+          {ratio === null
+            ? <p>{monthly ? '지난달 판매 기록이 없어요' : ''}</p>
+            : <div><div className="b-bar" role="img" aria-label={`지난달 매출의 ${ratio}%`}><i style={{ width: `${Math.max(0, Math.min(100, ratio))}%` }} /></div><p className="b-muted">지난달 {won(previous.sales)}</p></div>}
+        </div>
+        <div className="b-tile lavender">
+          <div><p className="b-muted">매출 총이익</p><p className="b-num lg">{current ? won(current.margin) : '–'}</p></div>
+          <p>{current?.sales > 0 ? `마진율 ${((current.margin / current.sales) * 100).toFixed(1)}%` : ''}</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function TopProductsCard({ products, loading }) {
+  const top = (products || []).filter((row) => Number(row.sales_amt) > 0).sort((a, b) => b.sales_amt - a.sales_amt).slice(0, 5);
+  return (
+    <section className="b-card w7">
+      <div className="b-row"><h2>이번 달 잘 팔린 상품</h2><Link className="b-btn" to="/profit">자세히</Link></div>
+      {top.length ? <ul className="b-rank">
+        {top.map((row) => <li key={row.prod_cd}>
+          <div className="b-row"><span>{row.prod_nm}</span><span className="b-num">{won(row.sales_amt)}</span></div>
+          <div className="b-bar" aria-hidden="true"><i style={{ width: `${(row.sales_amt / top[0].sales_amt) * 100}%` }} /></div>
+        </li>)}
+      </ul> : <p className="b-empty">{emptyText(loading, products, '이번 달에는 아직 판매 기록이 없어요.')}</p>}
+    </section>
+  );
+}
+
+function RecentCard({ rows, loading }) {
+  return (
+    <section className="b-card white w12">
+      <div className="b-row"><h2>최근 판매</h2><Link className="b-btn" to="/sales/history">취소·반품</Link></div>
+      {rows?.length ? <table className="b-table">
+        <thead><tr><th className="b-date">날짜</th><th>상품</th><th className="r">수량</th><th className="r">금액</th><th>상태</th></tr></thead>
+        <tbody>{rows.map((row) => <tr key={row.id} className={row.canceled_at ? 'void' : undefined}>
+          <td className="b-date">{shortDate(row.sale_date)}</td>
+          <td>{row.prod_nm}</td>
+          <td className="r">{number(row.sale_cnt)}</td>
+          <td className="r">{won(row.sales_amt)}</td>
+          <td><SaleBadge row={row} /></td>
+        </tr>)}</tbody>
+      </table> : <p className="b-empty">{emptyText(loading, rows, '최근 두 달 동안 판매 기록이 없어요.')}</p>}
+    </section>
+  );
 }
