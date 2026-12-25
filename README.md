@@ -2,6 +2,8 @@
 
 [한국어](README.ko.md)
 
+**[Try the live demo](https://healan.github.io/sales-system/)** (no sign-in, example data only)
+
 **See what you sold, what is left in stock, and how much money you really kept.**
 
 Enter how many you sold. The app updates your stock and works out your sales and profit for you.

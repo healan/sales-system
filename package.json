@@ -8,6 +8,7 @@
     "start": "trap 'kill 0' EXIT; npm run server & npm run client",
     "phone": "cd express && node --env-file-if-exists=.env phone.js && npm --prefix ../react run build && cd .. && PHONE=on npm start",
     "demo": "DATA_DIR=\"$(mktemp -d)\" npm start",
+    "web-demo": "node web-demo/build.mjs",
     "password": "cd express && node --env-file-if-exists=.env set-password.js",
     "test": "npm --prefix express test"
   }

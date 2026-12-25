@@ -1,5 +1,6 @@
 **/node_modules
 react/build
+web-demo/build
 .env
 # Only the demo files that are already tracked belong here. Real records are saved outside the repository.
 express/data/*
