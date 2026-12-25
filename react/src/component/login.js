@@ -34,7 +34,7 @@ export default function Login() {
     <main className="bento-app b-login">
       <div className="b-login-card">
         <section className="b-login-side">
-          <div><h1>판매 관리</h1><p>오늘 판 것, 남은 재고, 번 돈을 한눈에 봐요.</p></div>
+          <div><h1>NetTill</h1><p>오늘 판 것, 남은 재고, 번 돈을 한눈에 봐요.</p></div>
           <svg viewBox="0 0 240 120" aria-hidden="true">
             <rect x="0" y="66" width="72" height="54" rx="12" /><rect x="84" y="36" width="72" height="84" rx="12" /><rect x="168" y="0" width="72" height="120" rx="12" />
           </svg>

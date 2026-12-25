@@ -41,7 +41,7 @@ export default function Shell({ children }) {
     <div className="bento-app" lang="ko">
       <div className="b-shell">
         <aside className="b-side" ref={side}>
-          <strong>판매 관리</strong>
+          <strong>NetTill</strong>
           <nav aria-label="주 메뉴">
             {MENU.map(([path, label]) => <NavLink key={path} to={path} end={path === '/sales'}>{label}</NavLink>)}
           </nav>

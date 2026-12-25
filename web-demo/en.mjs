@@ -4,7 +4,7 @@
 // These win over the plain key.
 export const common = {
   // Menu and buttons
-  '판매 관리': 'Shop Sales', '주 메뉴': 'Main menu', '대시보드': 'Dashboard', '판매 입력': 'Record sales', '판매 내역': 'Sales history',
+  '주 메뉴': 'Main menu', '대시보드': 'Dashboard', '판매 입력': 'Record sales', '판매 내역': 'Sales history',
   '매출·이익': 'Revenue & profit', '지출': 'Expenses', '상품': 'Products', '재고': 'Stock', '로그아웃': 'Sign out',
   '새로고침': 'Refresh', '다시 시도': 'Try again', '돌아가기': 'Go back', '닫기': 'Close', '저장': 'Save', '저장하는 중': 'Saving',
   '수정': 'Edit', '삭제': 'Delete', '상품 추가': 'Add product', '입고 등록': 'Add stock', '지출 적기': 'Add expenses', '재고 맞추기': 'Count stock',

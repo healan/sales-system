@@ -1,4 +1,4 @@
-# 판매 관리
+# NetTill: 작은 가게를 위한 판매 관리
 
 [English](README.md)
 

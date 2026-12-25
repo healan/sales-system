@@ -1,4 +1,4 @@
-# Sales Manager for Small Shops
+# NetTill: Sales Manager for Small Shops
 
 [한국어](README.ko.md)
 
