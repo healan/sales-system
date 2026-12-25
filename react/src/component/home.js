@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
-import { ErrorOutlineRounded, RefreshRounded } from '@mui/icons-material';
+import { AutoAwesomeRounded, ErrorOutlineRounded, RefreshRounded } from '@mui/icons-material';
 import { URL } from '../config.js';
 import { dayKey, longDate, monthKey, number, shortDate, won } from '../format.js';
 import Shell from '../layout/Shell.js';
@@ -84,6 +84,7 @@ export default function Home() {
       {data?.failed && <div className="b-alert" role="alert"><ErrorOutlineRounded fontSize="small" /><span>일부 정보를 불러오지 못했어요. 서버가 켜져 있는지 확인하고 새로고침해 주세요.</span></div>}
 
       <div className="b-grid">
+        <WeekCard refresh={data} />
         <SalesCard monthly={data?.monthly} daily={data?.daily} loading={loading} />
         <StockCard total={data?.inventory?.length} lowStock={lowStock} loading={loading} />
         <SummaryCard monthly={data?.monthly} />
@@ -98,6 +99,52 @@ const emptyText = (loading, known, text) => {
   if (loading) return '불러오는 중이에요';
   return known ? text : '불러오지 못했어요';
 };
+
+const compareText = ({ week_sales: now, last_week_sales: before }) => {
+  if (!(before > 0)) return `이번 주 매출 ${won(now)}`;
+  const change = Math.round(((now - before) / before) * 100);
+  if (change === 0) return `이번 주 매출 ${won(now)}, 지난주 같은 요일까지와 비슷해요`;
+  return `이번 주 매출 ${won(now)}, 지난주 같은 요일까지보다 ${number(Math.abs(change))}% ${change > 0 ? '늘었어요' : '줄었어요'}`;
+};
+
+// Loads again whenever the dashboard data does. The plain text shows first; the AI text replaces it when it arrives.
+function WeekCard({ refresh }) {
+  const [summary, setSummary] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!refresh) return undefined;
+    let current = true;
+    axios.get(`${URL}/api/srchSummary/`).then(async ({ data }) => {
+      if (!current) return;
+      setSummary(data);
+      setFailed(false);
+      if (!data.ai_ready) return;
+      const response = await axios.post(`${URL}/api/writeSummary/`).catch(() => null);
+      if (current && response?.data.text) setSummary({ ...data, text: response.data.text, by_ai: true });
+    }).catch(() => { if (current) { setSummary(null); setFailed(true); } });
+    return () => { current = false; };
+  }, [refresh]);
+
+  return (
+    <section className="b-card white w12 b-week">
+      <div>
+        <div className="b-row"><h2>이번 주 요약</h2>{summary?.by_ai && <span className="b-badge off"><AutoAwesomeRounded />AI가 쓴 문장</span>}</div>
+        <p className="b-say" aria-live="polite">{summary ? summary.text : emptyText(!failed, false)}</p>
+        {summary && <p className="b-muted">{compareText(summary)}</p>}
+      </div>
+      {summary && <div>
+        <h3 className="b-muted">먼저 할 일</h3>
+        {summary.todos.length ? <ol className="b-todos">
+          {summary.todos.map((todo) => <li key={todo.title}>
+            <span><strong>{todo.title}</strong><small>{todo.detail}</small></span>
+            <Link className="b-btn small" to={todo.type === 'refill' ? '/inventory' : '/sales'} aria-label={`${todo.title}: ${todo.type === 'refill' ? '입고 등록' : '판매 입력'}`}>{todo.type === 'refill' ? '입고' : '입력'}</Link>
+          </li>)}
+        </ol> : <p>지금 급한 일은 없어요.</p>}
+      </div>}
+    </section>
+  );
+}
 
 function SalesCard({ monthly, daily, loading }) {
   const [period, setPeriod] = useState('month');

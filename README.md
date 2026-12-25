@@ -39,6 +39,8 @@ The pages use the same product codes, so a product added to the catalog is avail
 ## What is included
 
 - **Dashboard:** monthly revenue and gross profit, units sold, low-stock count, top products by revenue, and quick actions.
+- **Weekly summary:** this week's best seller, revenue compared with the same days of last week, and up to three things to do first, such as refilling a product that is sold out or about to run out. The server calculates every number. Optionally, Claude writes the summary sentence.
+- **Chat (optional):** ask about the shop's records in plain Korean from any screen.
 - **Sales entry:** product-level quantity entry with a pending total and a bulk save action.
 - **Sales history:** monthly list of recorded sales, cancellation of mistaken entries, and full or partial returns with or without restocking.
 - **Revenue and profit:** monthly product breakdown, previous-month comparison, daily revenue trend, configurable low-margin alert, and CSV export.
@@ -47,6 +49,20 @@ The pages use the same product codes, so a product added to the catalog is avail
 - **Sign-in:** every screen and API route requires signing in. Sessions end on sign-out, after 12 hours without use, when the password changes, or when the server restarts.
 
 Change the demo password before entering real data: run `npm run password` from the project root. The new hash is saved in `express/data/users.json`, so do not commit that file to a public repository. If the app is served from an address other than `http://localhost:9999`, set `APP_ORIGIN` for the server.
+
+### Optional: AI features
+
+The app works without AI. To turn on the chat, sign in to the Claude API, copy the settings file, and restart the app:
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+cp express/.env.example express/.env
+```
+
+API use is billed to your Claude Console organization. `express/.env` is ignored by git.
+
+- **Chat (`AI_CHAT=on`):** answers questions about sales, revenue, profit, and stock with Claude Haiku 5.5. It can only read records, not change them. The server calculates the numbers and shows them under each answer. The shop can ask five questions a day (`DAILY_LIMIT` in `express/chat.js`). It sends the question, the last two questions and answers, and the records needed for the answer, which can include purchase prices and profit.
+- **Weekly summary wording (`AI_SUMMARY=on`, off by default):** Claude Opus 5.6 writes the summary sentence whenever the numbers change. This is billed separately from the chat and has no daily limit. It sends the best seller's name, quantity and stock, this week's and last week's revenue, and the to-do list. If the reply fails or contains a number that is not in the data, the built-in sentence stays.
 
 ## A flexible starting point
 

@@ -29,7 +29,7 @@ export async function writeTable(table, rows) {
   await fs.rename(temporaryPath, filePath);
 }
 
-function mutate(action) {
+export function mutate(action) {
   const result = mutationQueue.then(action);
   mutationQueue = result.catch(() => {});
   return result;
@@ -45,7 +45,7 @@ function validWholeNumber(value) {
   return Number.isInteger(number) && number >= 0 ? number : null;
 }
 
-function localDate() {
+export function localDate() {
   const now = new Date();
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, '0');
@@ -53,19 +53,19 @@ function localDate() {
   return `${year}-${month}-${day}`;
 }
 
-function fail(status, message) {
+export function fail(status, message) {
   const error = new Error(message);
   error.status = status;
   return error;
 }
 
 // Products saved before names existed fall back to their code.
-function nameOf(row) {
+export function nameOf(row) {
   return row.prod_nm || String(row.prod_cd);
 }
 
 // Current product name, or the name kept with the sale when the product was deleted.
-function nameFinder(products) {
+export function nameFinder(products) {
   const byCode = new Map(products.map((row) => [row.prod_cd, nameOf(row)]));
   return (row) => byCode.get(row.prod_cd) || nameOf(row);
 }
@@ -85,7 +85,7 @@ function activeSalesInMonth(history, month) {
   return history.filter((row) => !row.canceled_at && String(row.sale_date).startsWith(month));
 }
 
-function saleAmounts(row) {
+export function saleAmounts(row) {
   const count = Number(row.sale_cnt) || 0;
   const salePrice = Number(row.sale_price) || 0;
   // A returned item that cannot be resold gives back the revenue but not its cost.

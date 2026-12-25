@@ -5,6 +5,8 @@ import { login, logout, requireLogin, session } from './auth.js';
 import { srchProduct, addProduct, updateProduct, delProduct, 
         srchQuantity, updateQuantity, srchSales, cancelSale, returnSale, srchProfit, srchProfitDaily, srchInventory, updateInventory, adjustStock, srchAdjustments
         } from './jsonApi.js';
+import { ask, chatStatus } from './chat.js';
+import { srchSummary, writeSummary } from './summary.js';
 
 const { json } = pkg;
 const port = process.env.port || 9998;
@@ -42,6 +44,11 @@ app.get('/api/srchInventory/', srchInventory);
 app.put('/api/updateInventory/', updateInventory);
 app.post('/api/adjustStock/', adjustStock);
 app.get('/api/srchAdjustments/', srchAdjustments);
+
+app.get('/api/srchSummary/', srchSummary);
+app.post('/api/writeSummary/', writeSummary);
+app.get('/api/chat/', chatStatus);
+app.post('/api/chat/', ask);
 
 export const server = app.listen(port, ()=> 
     console.log(`Listening on port ${port}`)
