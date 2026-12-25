@@ -1,3 +1,4 @@
 **/node_modules
 .env
-express/data/chat_usage.json
+# Only the demo files that are already tracked belong here. Real records are saved outside the repository.
+express/data/*

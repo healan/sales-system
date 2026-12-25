@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import readline from 'node:readline';
 import { Writable } from 'node:stream';
 import { hashPassword } from './auth.js';
-import { readTable, writeTable } from './jsonApi.js';
+import { dataDirectory, prepareData, readTable, writeTable } from './jsonApi.js';
 
 const MIN_LENGTH = 8;
 const silent = new Writable({ write: (chunk, encoding, done) => done() }); // typed characters are not shown
@@ -19,6 +19,7 @@ async function ask(label) {
 }
 
 try {
+  await prepareData();
   const users = await readTable('users');
   const username = process.argv[2] || users[0]?.username;
   const user = users.find((row) => row.username === username);
@@ -33,6 +34,7 @@ try {
   user.password_hash = hashPassword(password, user.salt);
   await writeTable('users', users);
   console.log('비밀번호를 바꿨어요. 이미 로그인한 기기는 모두 로그아웃돼요.');
+  console.log(`저장한 곳: ${dataDirectory}`);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

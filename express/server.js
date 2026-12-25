@@ -2,7 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import pkg from 'body-parser';
 import { login, logout, requireLogin, session } from './auth.js';
-import { srchProduct, addProduct, updateProduct, delProduct, 
+import { dataDirectory, prepareData, srchProduct, addProduct, updateProduct, delProduct, 
         srchQuantity, updateQuantity, srchSales, cancelSale, returnSale, srchProfit, srchProfitDaily, srchInventory, updateInventory, adjustStock, srchAdjustments
         } from './jsonApi.js';
 import { ask, chatStatus } from './chat.js';
@@ -50,6 +50,7 @@ app.post('/api/writeSummary/', writeSummary);
 app.get('/api/chat/', chatStatus);
 app.post('/api/chat/', ask);
 
+await prepareData();
 export const server = app.listen(port, ()=> 
-    console.log(`Listening on port ${port}`)
+    console.log(`Listening on port ${port}\nData folder: ${dataDirectory}`)
 )

@@ -10,7 +10,7 @@ The dashboard gives owners and staff a quick operational snapshot: monthly reven
 
 ![Dashboard preview showing monthly revenue, gross profit, product sales, stock levels, and quick actions](docs/dashboard-preview.svg)
 
-The preview uses the included demo data for November 2026. The dashboard itself updates from the current data files when the application runs.
+The preview uses the included demo data for November 2026. The dashboard itself updates from the saved data when the application runs.
 
 ## Useful across different product businesses
 
@@ -48,7 +48,15 @@ The pages use the same product codes, so a product added to the catalog is avail
 - **Inventory:** current stock summary, low-stock and out-of-stock indicators, product search, incoming-stock entry, and stock counts with a reason and a record of each change. Stock counts do not change revenue or profit.
 - **Sign-in:** every screen and API route requires signing in. Sessions end on sign-out, after 12 hours without use, when the password changes, or when the server restarts.
 
-Change the demo password before entering real data: run `npm run password` from the project root. The new hash is saved in `express/data/users.json`, so do not commit that file to a public repository. If the app is served from an address other than `http://localhost:9999`, set `APP_ORIGIN` for the server.
+### Where the data is saved
+
+The app saves its records in `sales-system-data` in your home folder, outside this repository, so they are not committed. On the first run it copies the demo data from `express/data` there. The app never writes to `express/data`.
+
+- **Another folder:** set `DATA_DIR` to a full path in `express/.env`.
+- **Showing the app to others:** stop the app and run `npm run demo`. It starts with fresh demo data in a temporary folder and does not touch the shop's records.
+- **Backups:** git does not back up this folder. Copy it somewhere safe regularly.
+
+Change the demo password before entering real data: run `npm run password` from the project root. If the app is served from an address other than `http://localhost:9999`, set `APP_ORIGIN` for the server.
 
 ### Optional: AI features
 
