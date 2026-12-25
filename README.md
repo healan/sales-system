@@ -50,3 +50,9 @@ Not automatically. Copy the `sales-system-data` folder to a USB drive or cloud s
 
 **Should I enter the money I spend on buying products as an expense?**
 No. The app already subtracts the purchase price of what you sold, so it would be counted twice.
+
+## Copyright
+
+© 2023–2026 [healan](https://github.com/healan). All rights reserved.
+
+You are welcome to look around and try the demo. Please ask for permission before you copy, change, share or sell the code or the design. Open-source libraries and fonts used here keep their own licenses.
