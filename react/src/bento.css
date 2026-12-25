@@ -236,6 +236,8 @@
 @media (max-width: 720px) {
   .w7, .w5 { grid-column: 1 / -1; }
   .b-page { padding-top: 40px; }
+  /* iPhones zoom in on fields with smaller text. */
+  .b-field input, .b-field select, .b-search, .b-stepper input { font-size: 16px; }
   .b-chat-open { right: 14px; bottom: 14px; }
   /* Keep clear of the save bar and the quantity buttons on the entry screens. */
   body:has(.b-cart) .b-chat-open { right: auto; left: 14px; bottom: 116px; }

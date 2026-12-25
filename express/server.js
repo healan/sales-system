@@ -5,14 +5,15 @@ import { login, logout, requireLogin, session } from './auth.js';
 import { dataDirectory, prepareData, srchProduct, addProduct, updateProduct, delProduct, 
         srchQuantity, updateQuantity, srchSales, cancelSale, returnSale, srchProfit, srchProfitDaily, srchInventory, updateInventory, adjustStock, srchAdjustments
         } from './jsonApi.js';
+import { openToPhones, phoneOn, screens } from './phone.js';
 import { ask, chatStatus } from './chat.js';
 import { addExpense, delExpense, srchExpenses, updateExpense } from './expenses.js';
 import { srchSummary, writeSummary } from './summary.js';
 
 const { json } = pkg;
 const port = process.env.port || 9998;
-// Only this computer can connect. Set HOST to open the server to other devices.
-const host = process.env.HOST || '127.0.0.1';
+// Only this computer can connect here. Phones use the encrypted address in phone.js.
+const host = '127.0.0.1';
 // Only the app's own address may read responses with the sign-in cookie.
 const appOrigin = process.env.APP_ORIGIN || 'http://localhost:9999';
 var app = express();
@@ -25,6 +26,8 @@ app.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 app.post('/api/login/', login);
 app.post('/api/logout/', logout);
 app.get('/api/session/', session);
+
+if (phoneOn()) app.use(screens());
 
 // Every route below needs a sign-in.
 app.use(requireLogin);
@@ -68,6 +71,7 @@ app.use((error, req, res, next) => {
 });
 
 await prepareData();
+if (phoneOn()) await openToPhones(app);
 export const server = app.listen(port, host, ()=> 
     console.log(`Listening on port ${port}\nData folder: ${dataDirectory}`)
 )

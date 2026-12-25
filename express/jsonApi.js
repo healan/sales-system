@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // The shop's records stay outside the repository, so they are never committed. express/data only holds the demo data.
-const demoDirectory = path.join(path.dirname(fileURLToPath(import.meta.url)), 'data');
+export const demoDirectory = path.join(path.dirname(fileURLToPath(import.meta.url)), 'data');
 export const dataDirectory = path.resolve(process.env.DATA_DIR || path.join(os.homedir(), 'sales-system-data'));
 let mutationQueue = Promise.resolve();
 
