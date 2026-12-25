@@ -50,12 +50,14 @@ export async function login(req, res) {
     const failed = failures.get(req.ip);
     if (failed?.count >= MAX_FAILURES) return res.status(429).send({ error: '로그인을 여러 번 실패했어요. 1분 뒤에 다시 시도해 주세요.' });
 
+    // Counted before checking, so many tries sent at once cannot pass the limit. A correct password clears it.
+    failures.set(req.ip, { count: (failed?.count || 0) + 1, until: Date.now() + FAILURE_WINDOW });
+
     const user = (await readTable('users')).find((row) => row.username === username);
     // Hash even for unknown names, so the response time does not reveal which names exist.
     const supplied = Buffer.from(hashPassword(password, user?.salt || 'unknown'), 'hex');
     const stored = Buffer.from(user?.password_hash || '', 'hex');
     if (stored.length !== supplied.length || !timingSafeEqual(supplied, stored)) {
-      failures.set(req.ip, { count: (failures.get(req.ip)?.count || 0) + 1, until: Date.now() + FAILURE_WINDOW });
       return res.status(401).send({ error: '아이디나 비밀번호가 맞지 않아요.' });
     }
 

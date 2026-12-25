@@ -1,4 +1,5 @@
 import { nameFinder, nameOf, readTable, saleAmounts } from './jsonApi.js';
+import { CATEGORIES, monthResult } from './expenses.js';
 import { sellingPace } from './summary.js';
 
 const MAX_ROWS = 40;
@@ -32,6 +33,16 @@ export const TOOLS = [
     input_schema: {
       type: 'object',
       properties: { product: { type: 'string', description: '한 상품만 볼 때 상품명이나 그 일부. 전체를 볼 때는 넣지 않습니다.' } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'expense_report',
+    description: '한 달의 지출(임대료, 인건비, 수수료 등)과 실제로 남은 돈을 계산합니다. net = 총이익(margin) - 지출 합계(total)이고, margin은 이미 상품 매입가를 뺀 값입니다. 매달 나가는 지출은 달이 끝나지 않아도 한 달 치가 모두 들어갑니다. 지출이나 실제로 남은 돈에 관한 질문에 쓰세요. 두 달을 비교할 때는 달마다 한 번씩 부르세요.',
+    input_schema: {
+      type: 'object',
+      properties: { month: { type: 'string', description: 'YYYY-MM' } },
+      required: ['month'],
       additionalProperties: false,
     },
   },
@@ -104,10 +115,26 @@ function stockReport(tables, { product }, today) {
   };
 }
 
+async function expenseReport({ month }) {
+  if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { error: 'month는 YYYY-MM이어야 합니다.' };
+  const { expenses, total, sales, margin, net } = await monthResult(month);
+  const rows = expenses.map((row) => ({ category: CATEGORIES[row.category], memo: row.memo, amount: row.amount, monthly: row.kind === 'monthly' })).sort((a, b) => b.amount - a.amount);
+  return {
+    data: { month, sales, margin, total, net, rows: rows.slice(0, MAX_ROWS), rows_left_out: Math.max(0, rows.length - MAX_ROWS) },
+    source: {
+      title: `${Number(month.slice(0, 4))}.${Number(month.slice(5))} 지출과 남은 돈`,
+      rows: [{ name: '총이익', value: won(margin) }, { name: '지출 합계', value: won(total) }, { name: '남은 돈', value: won(net) },
+        ...rows.slice(0, SOURCE_ROWS).map((row) => ({ name: row.memo || row.category, value: won(row.amount) }))],
+      more: Math.max(0, rows.length - SOURCE_ROWS),
+    },
+  };
+}
+
 // Returns { data, source } or { error }. Input comes from the AI, so every value is checked.
 export async function runTool(name, input, today) {
   const args = input && typeof input === 'object' ? input : {};
   if (args.product !== undefined && typeof args.product !== 'string') return { error: 'product는 글자여야 합니다.' };
+  if (name === 'expense_report') return expenseReport(args);
   const [products, inventory, history] = await Promise.all([readTable('product'), readTable('inventory'), readTable('sales_history')]);
   if (name === 'sales_report') return salesReport({ products, history }, args);
   if (name === 'stock_report') return stockReport({ products, inventory, history }, args, today);

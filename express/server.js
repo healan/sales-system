@@ -6,13 +6,17 @@ import { dataDirectory, prepareData, srchProduct, addProduct, updateProduct, del
         srchQuantity, updateQuantity, srchSales, cancelSale, returnSale, srchProfit, srchProfitDaily, srchInventory, updateInventory, adjustStock, srchAdjustments
         } from './jsonApi.js';
 import { ask, chatStatus } from './chat.js';
+import { addExpense, delExpense, srchExpenses, updateExpense } from './expenses.js';
 import { srchSummary, writeSummary } from './summary.js';
 
 const { json } = pkg;
 const port = process.env.port || 9998;
+// Only this computer can connect. Set HOST to open the server to other devices.
+const host = process.env.HOST || '127.0.0.1';
 // Only the app's own address may read responses with the sign-in cookie.
 const appOrigin = process.env.APP_ORIGIN || 'http://localhost:9999';
 var app = express();
+app.disable('x-powered-by');
 
 app.use(json());
 app.use(cors({ origin: appOrigin, credentials: true }));
@@ -45,12 +49,25 @@ app.put('/api/updateInventory/', updateInventory);
 app.post('/api/adjustStock/', adjustStock);
 app.get('/api/srchAdjustments/', srchAdjustments);
 
+app.get('/api/srchExpenses/:dt', srchExpenses);
+app.post('/api/addExpense/', addExpense);
+app.put('/api/updateExpense/', updateExpense);
+app.delete('/api/delExpense/:id/:dt', delExpense);
+
 app.get('/api/srchSummary/', srchSummary);
 app.post('/api/writeSummary/', writeSummary);
 app.get('/api/chat/', chatStatus);
 app.post('/api/chat/', ask);
 
+// Unreadable requests, such as broken JSON. Express would answer with file paths from this computer.
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  const status = error.status >= 400 && error.status < 500 ? error.status : 500;
+  if (status === 500) console.error(error);
+  res.status(status).send({ error: status === 500 ? '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.' : '요청을 읽지 못했어요.' });
+});
+
 await prepareData();
-export const server = app.listen(port, ()=> 
+export const server = app.listen(port, host, ()=> 
     console.log(`Listening on port ${port}\nData folder: ${dataDirectory}`)
 )

@@ -226,3 +226,13 @@ test('the code of a deleted product with stock records is not reused', async () 
   assert.notEqual((await add('다른 상품')).body.prod_cd, code);
   assert.equal((await records())[0].prod_nm, '새 상품');
 });
+
+test('impossible numbers and overlong codes are refused', async () => {
+  for (const value of [1e300, 1e10, true, null, [5], '', -1, 1.5]) {
+    assert.equal((await call(updateInventory, { id: 'MUG', field: 'cur_invt_cnt', value })).code, 400, String(value));
+    assert.equal((await call(addProduct, { name: 'New', purprice: value, saleprice: 1 })).code, 400, String(value));
+  }
+  assert.equal((await call(adjustStock, { id: 'MUG', count: 1e300, expected: 10, reason: 'count' })).code, 400);
+  assert.equal((await call(addProduct, { name: 'New', purprice: 1, saleprice: 1, code: 'x'.repeat(41) })).code, 400);
+  assert.equal((await read('inventory'))[0].invt_cnt, 10);
+});

@@ -54,9 +54,11 @@ export function sendError(res, error, fallbackMessage) {
   res.status(status).send({ error: status === 500 ? fallbackMessage : error.message });
 }
 
+const MAX_NUMBER = 9_999_999_999; // ten digits, the same as the input fields
 function validWholeNumber(value) {
+  if (!['number', 'string'].includes(typeof value) || value === '') return null;
   const number = Number(value);
-  return Number.isInteger(number) && number >= 0 ? number : null;
+  return Number.isInteger(number) && number >= 0 && number <= MAX_NUMBER ? number : null;
 }
 
 export function localDate() {
@@ -107,6 +109,11 @@ export function saleAmounts(row) {
   return { sales: salePrice * count, margin: (salePrice - cost) * count };
 }
 
+export function grossProfit(history, month) {
+  return activeSalesInMonth(history, month).map(saleAmounts)
+    .reduce((sum, row) => ({ sales: sum.sales + row.sales, margin: sum.margin + row.margin }), { sales: 0, margin: 0 });
+}
+
 export async function srchProduct(req, res) {
   try {
     const products = await readTable('product');
@@ -118,8 +125,8 @@ export async function srchProduct(req, res) {
 
 function readProductInput(body, products, currentCode) {
   const name = String(body.name || '').trim();
-  const purchasePrice = body.purprice === '' ? null : validWholeNumber(body.purprice);
-  const salePrice = body.saleprice === '' ? null : validWholeNumber(body.saleprice);
+  const purchasePrice = validWholeNumber(body.purprice);
+  const salePrice = validWholeNumber(body.saleprice);
   if (!name || name.length > 60) throw fail(400, '상품명을 60자 이하로 입력해 주세요.');
   if (purchasePrice === null || salePrice === null) throw fail(400, '매입가와 판매가를 0 이상의 숫자로 입력해 주세요.');
   if (products.some((row) => row.prod_cd !== currentCode && nameOf(row).toLowerCase() === name.toLowerCase())) {
@@ -138,6 +145,7 @@ function newProductCode(products) {
 export async function addProduct(req, res) {
   try {
     let code = String(req.body.code || '').trim();
+    if (code.length > 40) throw fail(400, '상품 코드를 40자 이하로 입력해 주세요.');
     await mutate(async () => {
       const [products, quantities, inventory, history, adjustments] = await Promise.all([
         readTable('product'), readTable('quantity'), readTable('inventory'), readTable('sales_history'), readAdjustments(),
@@ -460,7 +468,7 @@ export async function adjustStock(req, res) {
     await mutate(async () => {
       const { id, count, expected, reason } = req.body;
       const code = String(id || '').trim();
-      if (!code || !Number.isInteger(count) || count < 0 || !ADJUST_REASONS.includes(reason)) throw fail(400, '상품과 실제 수량을 확인해 주세요.');
+      if (!code || !Number.isInteger(count) || count < 0 || count > MAX_NUMBER || !ADJUST_REASONS.includes(reason)) throw fail(400, '상품과 실제 수량을 확인해 주세요.');
       const [products, inventory, adjustments] = await Promise.all([readTable('product'), readTable('inventory'), readAdjustments()]);
       const product = products.find((row) => row.prod_cd === code);
       const item = inventory.find((row) => row.prod_cd === code);

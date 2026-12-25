@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { ErrorOutlineRounded, WarningAmberRounded } from '@mui/icons-material';
 import { URL } from '../config.js';
@@ -42,7 +43,7 @@ function downloadCsv(month, rows, sums) {
 
 export default function Profit() {
   const [month, setMonth] = useState(() => monthKey(new Date()));
-  const [data, setData] = useState(null); // { rows, previous, daily }
+  const [data, setData] = useState(null); // { rows, previous, daily, expense }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const latestRequest = useRef(0);
@@ -52,12 +53,13 @@ export default function Profit() {
     setLoading(true);
     setError('');
     try {
-      const [rows, previous, daily] = (await Promise.all([
+      const [{ rows }, { rows: previous }, { rows: daily }, { total: expense }] = (await Promise.all([
         axios.get(`${URL}/api/srchProfit/${month}`),
         axios.get(`${URL}/api/srchProfit/${addMonths(month, -1)}`),
         axios.get(`${URL}/api/srchProfitDaily/${month}`),
-      ])).map((response) => response.data.rows || []);
-      if (request === latestRequest.current) setData({ rows: [...rows].sort((a, b) => b.sales_amt - a.sales_amt), previous, daily });
+        axios.get(`${URL}/api/srchExpenses/${month}`),
+      ])).map((response) => response.data);
+      if (request === latestRequest.current) setData({ rows: [...rows].sort((a, b) => b.sales_amt - a.sales_amt), previous, daily, expense });
     } catch (requestError) {
       if (request === latestRequest.current) setError('매출을 불러오지 못했어요. 서버가 켜져 있는지 확인하고 다시 시도해 주세요.');
     } finally {
@@ -101,6 +103,7 @@ export default function Profit() {
           </div>
         </section>
 
+        {data && <NetCard sums={sums} expense={data.expense} />}
         <ProductTable rows={data?.rows} sums={sums} emptyText={emptyText} onDownload={() => downloadCsv(month, data.rows, sums)} />
       </div>
     </Shell>
@@ -150,6 +153,20 @@ function DailyChart({ month, daily }) {
         {low < 0 && <span><i className="b-loss" />반품이 더 많은 날</span>}
       </div>
     </div>
+  );
+}
+
+function NetCard({ sums, expense }) {
+  const net = sums.margin - expense;
+  const steps = [['매출', sums.sales], ['상품 매입가', sums.margin - sums.sales], ['지출', -expense], [net < 0 ? '모자란 돈' : '실제로 남은 돈', net]];
+  return (
+    <section className="b-card white w12">
+      <div className="b-row"><h2>실제로 남은 돈</h2><Link className="b-btn" to="/expense">{expense ? '지출 보기' : '지출 적기'}</Link></div>
+      <ul className="b-steps">
+        {steps.map(([label, value], index) => <li key={label} className={index === 3 && net < 0 ? 'minus' : undefined}><span>{label}</span><span className="b-num">{won(value)}</span></li>)}
+      </ul>
+      {!expense && <p className="b-muted b-cart-note">아직 적은 지출이 없어요. 월세나 수수료를 적으면 실제로 남은 돈을 알 수 있어요.</p>}
+    </section>
   );
 }
 

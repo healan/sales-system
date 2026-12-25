@@ -9,6 +9,7 @@ const MENU = [
   ['/sales', '판매 입력'],
   ['/sales/history', '판매 내역'],
   ['/profit', '매출·이익'],
+  ['/expense', '지출'],
   ['/product', '상품'],
   ['/inventory', '재고'],
 ];

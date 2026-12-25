@@ -1,0 +1,6 @@
+[
+  { "id": 1, "kind": "monthly", "category": "rent", "memo": "매장 월세", "amount": 120000, "from": "2026-10", "to": null, "series": 1 },
+  { "id": 2, "kind": "once", "category": "fee", "memo": "카드 수수료", "amount": 14000, "date": "2026-10-31" },
+  { "id": 3, "kind": "once", "category": "delivery", "memo": "포장 상자", "amount": 24000, "date": "2026-11-05" },
+  { "id": 4, "kind": "once", "category": "fee", "memo": "카드 수수료", "amount": 12300, "date": "2026-11-30" }
+]

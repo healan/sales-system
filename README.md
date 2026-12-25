@@ -44,6 +44,7 @@ The pages use the same product codes, so a product added to the catalog is avail
 - **Sales entry:** product-level quantity entry with a pending total and a bulk save action.
 - **Sales history:** monthly list of recorded sales, cancellation of mistaken entries, and full or partial returns with or without restocking.
 - **Revenue and profit:** monthly product breakdown, previous-month comparison, daily revenue trend, configurable low-margin alert, and CSV export.
+- **Expenses:** one-time and monthly costs such as rent, wages, and fees. A monthly expense is entered once; changing or stopping it leaves earlier months as they were. The dashboard and the profit page show what is left after product costs and expenses.
 - **Product management:** product names and codes, search by either, adding, editing and deleting products, and a profit preview while entering prices.
 - **Inventory:** current stock summary, low-stock and out-of-stock indicators, product search, incoming-stock entry, and stock counts with a reason and a record of each change. Stock counts do not change revenue or profit.
 - **Sign-in:** every screen and API route requires signing in. Sessions end on sign-out, after 12 hours without use, when the password changes, or when the server restarts.
@@ -56,7 +57,7 @@ The app saves its records in `sales-system-data` in your home folder, outside th
 - **Showing the app to others:** stop the app and run `npm run demo`. It starts with fresh demo data in a temporary folder and does not touch the shop's records.
 - **Backups:** git does not back up this folder. Copy it somewhere safe regularly.
 
-Change the demo password before entering real data: run `npm run password` from the project root. If the app is served from an address other than `http://localhost:9999`, set `APP_ORIGIN` for the server.
+Change the demo password before entering real data: run `npm run password` from the project root. The app only accepts connections from this computer. To open the server to other devices, set `HOST` for the server, but change the demo password first and use a network you trust. If the app is served from an address other than `http://localhost:9999`, set `APP_ORIGIN` for the server.
 
 ### Optional: AI features
 
@@ -69,11 +70,11 @@ cp express/.env.example express/.env
 
 API use is billed to your Claude Console organization. `express/.env` is ignored by git.
 
-- **Chat (`AI_CHAT=on`):** answers questions about sales, revenue, profit, and stock with Claude Haiku 5.5. It can only read records, not change them. The server calculates the numbers and shows them under each answer. The shop can ask five questions a day (`DAILY_LIMIT` in `express/chat.js`). It sends the question, the last two questions and answers, and the records needed for the answer, which can include purchase prices and profit.
+- **Chat (`AI_CHAT=on`):** answers questions about sales, revenue, profit, expenses, and stock with Claude Haiku 5.5. It can only read records, not change them. The server calculates the numbers and shows them under each answer. The shop can ask five questions a day (`DAILY_LIMIT` in `express/chat.js`). It sends the question, the last two questions and answers, and the records needed for the answer, which can include purchase prices, profit, and expenses with their notes.
 - **Weekly summary wording (`AI_SUMMARY=on`, off by default):** Claude Opus 5.6 writes the summary sentence whenever the numbers change. This is billed separately from the chat and has no daily limit. It sends the best seller's name, quantity and stock, this week's and last week's revenue, and the to-do list. If the reply fails or contains a number that is not in the data, the built-in sentence stays.
 
 ## A flexible starting point
 
-The workflow is split into product, sales, profit, inventory, and sign-in areas, with the frontend communicating through Express routes. This provides room to add business-specific features without tying the screens to one type of shop. Future additions could include product categories, barcode scanning, purchase receipts, returns, multiple stock locations, staff roles, and data import/export.
+The workflow is split into product, sales, profit, expense, inventory, and sign-in areas, with the frontend communicating through Express routes. This provides room to add business-specific features without tying the screens to one type of shop. Future additions could include product categories, barcode scanning, purchase receipts, returns, multiple stock locations, staff roles, and data import/export.
 
 As the business grows, JSON persistence can be replaced with a database behind the existing route boundary. The current interface and workflows can then evolve independently from the storage layer.

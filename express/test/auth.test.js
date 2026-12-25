@@ -17,7 +17,7 @@ await write('users', [{ username: 'owner', salt: 's', password_hash: hashPasswor
 for (const table of ['product', 'quantity', 'inventory', 'sales_history']) await write(table, []);
 const { server } = await import('../server.js');
 if (!server.listening) await once(server, 'listening');
-const base = `http://localhost:${server.address().port}`;
+const base = `http://127.0.0.1:${server.address().port}`;
 after(async () => { server.closeAllConnections(); server.close(); await fs.rm(dir, { recursive: true }); });
 
 const send = (method, url, { body, cookie, origin } = {}) => fetch(base + url, {
@@ -84,10 +84,31 @@ test('changing the password ends open sessions', async () => {
   assert.equal((await signIn('second-pass')).status, 200);
 });
 
+test('only this computer can connect', () => {
+  assert.equal(server.address().address, '127.0.0.1');
+});
+
+test('a broken request does not reveal file paths', async () => {
+  for (const [method, url, body] of [['POST', '/api/login/', '{bad'], ['GET', '/api/%E0', undefined]]) {
+    const res = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json' }, body });
+    assert.ok(res.status >= 400 && res.status < 500, `${url} ${res.status}`);
+    assert.doesNotMatch(await res.text(), /node_modules|\.js/);
+    assert.equal(res.headers.get('x-powered-by'), null);
+  }
+});
+
 test('repeated wrong passwords are blocked for a minute', async (t) => {
   for (let attempt = 0; attempt < 5; attempt += 1) assert.equal((await signIn('wrong', attempt % 2 ? 'owner' : 'nobody')).status, 401);
   assert.equal((await signIn('second-pass')).status, 429);
   const later = Date.now() + 61 * 1000;
   t.mock.method(Date, 'now', () => later);
   assert.equal((await signIn('second-pass')).status, 200);
+});
+
+test('wrong passwords sent all at once are limited too', async (t) => {
+  const later = Date.now() + 200 * 1000;
+  t.mock.method(Date, 'now', () => later);
+  const statuses = (await Promise.all(Array.from({ length: 30 }, () => signIn('wrong')))).map((res) => res.status);
+  assert.equal(statuses.filter((status) => status === 401).length, 5);
+  assert.equal(statuses.filter((status) => status === 429).length, 25);
 });

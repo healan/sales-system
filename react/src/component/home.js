@@ -26,14 +26,16 @@ async function fetchDashboard() {
     Promise.all(months.map((month) => rowsOf(`srchProfit/${monthKey(month)}`))),
     Promise.all(recentMonths.map((month) => rowsOf(`srchProfitDaily/${month}`))),
     Promise.all(recentMonths.map((month) => rowsOf(`srchSales/${month}`))),
+    axios.get(`${URL}/api/srchExpenses/${monthKey(today)}`).then((response) => response.data),
   ]);
-  const [inventory, profits, daily, sales] = results.map((result) => (result.status === 'fulfilled' ? result.value : null));
+  const [inventory, profits, daily, sales, result] = results.map((result) => (result.status === 'fulfilled' ? result.value : null));
 
   const dailyByDate = new Map((daily || []).flat().map((row) => [row.sale_date, row]));
   return {
     failed: results.some((result) => result.status === 'rejected'),
     today,
     inventory,
+    result,
     products: profits && profits[MONTHS_SHOWN - 1],
     monthly: profits && months.map((month, index) => ({ key: monthKey(month), label: `${month.getMonth() + 1}월`, ...sumRows(profits[index]) })),
     daily: daily && Array.from({ length: DAYS_SHOWN }, (_, index) => {
@@ -87,7 +89,7 @@ export default function Home() {
         <WeekCard refresh={data} />
         <SalesCard monthly={data?.monthly} daily={data?.daily} loading={loading} />
         <StockCard total={data?.inventory?.length} lowStock={lowStock} loading={loading} />
-        <SummaryCard monthly={data?.monthly} />
+        <SummaryCard monthly={data?.monthly} result={data?.result} />
         <TopProductsCard products={data?.products} loading={loading} />
         <RecentCard rows={data?.recent} loading={loading} />
       </div>
@@ -205,7 +207,7 @@ function StockCard({ total, lowStock, loading }) {
   );
 }
 
-function SummaryCard({ monthly }) {
+function SummaryCard({ monthly, result }) {
   const current = monthly?.[monthly.length - 1];
   const previous = monthly?.[monthly.length - 2];
   const ratio = previous?.sales > 0 ? Math.round((current.sales / previous.sales) * 100) : null;
@@ -220,8 +222,8 @@ function SummaryCard({ monthly }) {
             : <div><div className="b-bar" role="img" aria-label={`지난달 매출의 ${ratio}%`}><i style={{ width: `${Math.max(0, Math.min(100, ratio))}%` }} /></div><p className="b-muted">지난달 {won(previous.sales)}</p></div>}
         </div>
         <div className="b-tile lavender">
-          <div><p className="b-muted">매출 총이익</p><p className="b-num lg">{current ? won(current.margin) : '–'}</p></div>
-          <p>{current?.sales > 0 ? `마진율 ${((current.margin / current.sales) * 100).toFixed(1)}%` : ''}</p>
+          <div><p className="b-muted">실제로 남은 돈</p><p className="b-num lg">{result ? won(result.net) : '–'}</p></div>
+          {result && <p>총이익 {won(result.margin)}<br />{result.total ? `지출 −${won(result.total)}` : <Link className="b-tile-link" to="/expense">지출 적기</Link>}</p>}
         </div>
       </div>
     </section>
