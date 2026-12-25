@@ -4,8 +4,9 @@ import inventory from './data/inventory.json';
 import product from './data/product.json';
 import quantity from './data/quantity.json';
 import salesHistory from './data/sales_history.json';
+import { LANGUAGE } from './language.js';
 
-const PREFIX = 'sales-demo:';
+const PREFIX = `sales-demo:${LANGUAGE}:`; // the example products are named differently in each language
 const memory = new Map(); // used when the browser blocks storage
 
 const pad = (value) => String(value).padStart(2, '0');

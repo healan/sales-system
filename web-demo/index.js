@@ -3,6 +3,7 @@ import axios, { AxiosError } from 'axios';
 import * as api from './jsonApi.js';
 import { addExpense, delExpense, srchExpenses, updateExpense } from './expenses.js';
 import { srchSummary, writeSummary } from './summary.js';
+import { LANGUAGE, OTHER } from './language.js';
 import './demo.css';
 
 const ROUTES = [
@@ -62,6 +63,12 @@ axios.defaults.adapter = async (config) => {
 
 const notice = document.createElement('p');
 notice.className = 'demo-notice';
-notice.lang = 'ko';
+notice.lang = LANGUAGE;
 notice.textContent = '체험용이에요. 예시 데이터로 마음껏 눌러 보세요. 바꾼 내용은 이 탭에만 남고, 탭을 닫으면 사라져요.';
+const link = document.createElement('a');
+link.textContent = OTHER.name;
+link.lang = OTHER.language;
+link.href = OTHER.path;
+link.addEventListener('click', () => { link.href = OTHER.path + window.location.hash; }); // stay on the same screen
+notice.append(' ', link);
 document.body.prepend(notice);
