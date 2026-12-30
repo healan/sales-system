@@ -24,7 +24,9 @@
 .b-muted { color: var(--ink-muted); font-size: 13px; }
 .b-num { font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1.15; overflow-wrap: anywhere; }
 .bento-app .b-num { font-weight: 500; }
-.b-num.xl { font-size: 40px; } .b-num.lg { font-size: 28px; }
+/* Large amounts shrink with their card, so 원 never drops to a line of its own. */
+.b-stats > div, .b-figure, .b-figure-top, .b-tile { container-type: inline-size; }
+.b-num.xl { font-size: clamp(20px, 14.5cqi, 40px); } .b-num.lg { font-size: clamp(16px, 14.5cqi, 28px); }
 
 .b-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); }
 .w12 { grid-column: 1 / -1; } .w7 { grid-column: span 7; } .w5 { grid-column: span 5; }
@@ -255,7 +257,7 @@
   .bento-app .b-say { font-size: 20px; }
   .b-head h1 { font-size: 24px; }
   .b-card { padding: 20px; }
-  .b-num.xl { font-size: 34px; } .b-num.lg { font-size: 22px; }
+  .b-num.xl { font-size: clamp(20px, 14.5cqi, 34px); } .b-num.lg { font-size: clamp(16px, 14.5cqi, 22px); }
   .b-stats { grid-template-columns: minmax(0, 1fr); }
   .b-tile { min-height: 150px; padding: 14px; }
   .b-table th, .b-table td { padding: 12px 6px; }
