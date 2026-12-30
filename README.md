@@ -22,6 +22,8 @@ It suits a small shop that sells products and keeps one stock count for each: a 
 
 **Record sales quickly.** On the sales entry screen (판매 입력), tap + for each item sold and save. Your stock goes down by itself.
 
+**Bring in your spreadsheet.** Add products (상품) or past sales (판매 내역) from an Excel (.xlsx) or CSV file. You see what will change before anything is saved, and uploading the same sales twice does not count them twice.
+
 **Fix mistakes and take returns.** In the sales history (판매 내역), cancel a wrong entry or record a return.
 
 **Keep stock correct.** On the stock screen (재고), add new deliveries. If the shelf and the app disagree, enter the number you counted.

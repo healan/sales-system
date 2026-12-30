@@ -1,6 +1,7 @@
 // Answers the app's requests inside the browser with the same code the real server uses.
 import axios, { AxiosError } from 'axios';
 import * as api from './jsonApi.js';
+import { importProducts, importSales } from './importRows.js';
 import { addExpense, delExpense, srchExpenses, updateExpense } from './expenses.js';
 import { srchSummary, writeSummary } from './summary.js';
 import { LANGUAGE, OTHER } from './language.js';
@@ -24,6 +25,8 @@ const ROUTES = [
   ['put', '/api/updateInventory/', api.updateInventory],
   ['post', '/api/adjustStock/', api.adjustStock],
   ['get', '/api/srchAdjustments/', api.srchAdjustments],
+  ['post', '/api/import/products/', importProducts],
+  ['post', '/api/import/sales/', importSales],
   ['get', '/api/srchExpenses/:dt', srchExpenses],
   ['post', '/api/addExpense/', addExpense],
   ['put', '/api/updateExpense/', updateExpense],

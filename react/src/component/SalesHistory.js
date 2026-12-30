@@ -8,6 +8,7 @@ import Modal from '../layout/Modal.js';
 import Shell from '../layout/Shell.js';
 import Stepper from './Stepper.js';
 import { SaleBadge } from './badges.js';
+import ImportDialog from './ImportDialog.js';
 
 const FILTERS = [
   ['all', '전체', () => true],
@@ -25,7 +26,7 @@ export default function SalesHistory() {
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [dialog, setDialog] = useState(null); // { type: 'cancel' | 'return', row }
+  const [dialog, setDialog] = useState(null); // 'import' or { type: 'cancel' | 'return', row }
   const latestRequest = useRef(0);
 
   const loadData = useCallback(async () => {
@@ -57,13 +58,24 @@ export default function SalesHistory() {
     await loadData();
     window.scrollTo({ top: 0 }); // the result message is at the top
   };
+  // Shows the newest month in the file, so the shop sees what was added.
+  const finishImport = (message, latestDate) => {
+    if (!latestDate || latestDate.startsWith(month)) return finish(message);
+    setDialog(null);
+    changeMonth(latestDate.slice(0, 7));
+    setNotice(message);
+    window.scrollTo({ top: 0 });
+  };
   const open = (type, row) => { setNotice(''); setDialog({ type, row }); };
 
   return (
     <Shell>
       <header className="b-head">
         <div><h1>판매 내역</h1><p className="b-muted">잘못 입력한 판매는 취소하고, 손님이 돌려준 물건은 반품으로 처리해요</p></div>
-        <MonthNav month={month} onChange={changeMonth} />
+        <div className="b-actions b-wrap">
+          <button type="button" className="b-btn" onClick={() => { setNotice(''); setDialog('import'); }}>엑셀로 가져오기</button>
+          <MonthNav month={month} onChange={changeMonth} />
+        </div>
       </header>
 
       {error && <div className="b-alert" role="alert"><ErrorOutlineRounded fontSize="small" /><span>{error}</span><button type="button" onClick={loadData}>다시 시도</button></div>}
@@ -104,7 +116,8 @@ export default function SalesHistory() {
         </section>
       </div>
 
-      {dialog && <ActionDialog key={`${dialog.type}-${dialog.row.id}`} {...dialog} onClose={() => setDialog(null)} onDone={finish} />}
+      {dialog === 'import' && <ImportDialog kind="sales" onClose={() => setDialog(null)} onDone={finishImport} />}
+      {dialog?.row && <ActionDialog key={`${dialog.type}-${dialog.row.id}`} {...dialog} onClose={() => setDialog(null)} onDone={finish} />}
     </Shell>
   );
 }
@@ -152,7 +165,7 @@ function ActionDialog({ type, row, onClose, onDone }) {
 
   let effect = '이 판매가 매출에서 빠져요. ';
   if (row.return_of) effect = `반품이 없던 일이 돼요. ${row.restocked ? `재고는 다시 ${number(units)}개 줄어요. ` : ''}`;
-  else effect += row.stock_deducted ? `재고는 다시 ${number(units)}개 늘어요. ` : '재고 연동 전에 입력한 판매라 재고는 바뀌지 않아요. ';
+  else effect += row.stock_deducted ? `재고는 다시 ${number(units)}개 늘어요. ` : '재고에서 빼지 않은 판매라 재고는 바뀌지 않아요. ';
 
   return (
     <Modal title={isReturn ? '몇 개를 돌려받았나요?' : `이 ${target}${row.return_of ? '을' : '를'} 취소할까요?`} busy={saving} onClose={onClose}>

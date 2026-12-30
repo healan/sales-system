@@ -10,6 +10,6 @@
     "demo": "DATA_DIR=\"$(mktemp -d)\" npm start",
     "web-demo": "node web-demo/build.mjs",
     "password": "cd express && node --env-file-if-exists=.env set-password.js",
-    "test": "npm --prefix express test"
+    "test": "npm --prefix express test && CI=true npm --prefix react test -- spreadsheet"
   }
 }

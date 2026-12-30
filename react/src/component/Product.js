@@ -5,6 +5,7 @@ import { URL } from '../config.js';
 import { marginRate, matchesProduct, number, won } from '../format.js';
 import Modal from '../layout/Modal.js';
 import Shell from '../layout/Shell.js';
+import ImportDialog from './ImportDialog.js';
 
 const rateText = (rate) => (rate === null ? '–' : `${rate.toFixed(1)}%`);
 
@@ -14,7 +15,7 @@ export default function Product() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [editing, setEditing] = useState(null); // null, 'new' or a product row
+  const [editing, setEditing] = useState(null); // null, 'new', 'import' or a product row
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -50,7 +51,10 @@ export default function Product() {
     <Shell>
       <header className="b-head">
         <div><h1>상품</h1><p className="b-muted">{rows ? `모두 ${number(rows.length)}개` : '상품 이름과 가격을 관리해요'}</p></div>
-        <button type="button" className="b-btn primary" onClick={() => open('new')} disabled={!rows}>상품 추가</button>
+        <div className="b-actions b-wrap">
+          <button type="button" className="b-btn" onClick={() => open('import')} disabled={!rows}>엑셀로 가져오기</button>
+          <button type="button" className="b-btn primary" onClick={() => open('new')} disabled={!rows}>상품 추가</button>
+        </div>
       </header>
 
       {error && <div className="b-alert" role="alert"><ErrorOutlineRounded fontSize="small" /><span>{error}</span><button type="button" onClick={loadData}>다시 시도</button></div>}
@@ -89,7 +93,8 @@ export default function Product() {
         </section>
       </div>
 
-      {editing && <ProductDialog product={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onDone={finish} />}
+      {editing === 'import' && <ImportDialog kind="products" onClose={() => setEditing(null)} onDone={finish} />}
+      {editing && editing !== 'import' && <ProductDialog product={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onDone={finish} />}
     </Shell>
   );
 }

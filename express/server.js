@@ -7,6 +7,7 @@ import { dataDirectory, prepareData, srchProduct, addProduct, updateProduct, del
         } from './jsonApi.js';
 import { openToPhones, phoneOn, screens } from './phone.js';
 import { ask, chatStatus } from './chat.js';
+import { importProducts, importSales } from './importRows.js';
 import { addExpense, delExpense, srchExpenses, updateExpense } from './expenses.js';
 import { srchSummary, writeSummary } from './summary.js';
 
@@ -19,8 +20,10 @@ const appOrigin = process.env.APP_ORIGIN || 'http://localhost:9999';
 var app = express();
 app.disable('x-powered-by');
 
-app.use(json());
 app.use(cors({ origin: appOrigin, credentials: true }));
+// Spreadsheets are larger than other requests, so they are only read after the sign-in is checked.
+app.use('/api/import', requireLogin, json({ limit: '2mb' }));
+app.use(json());
 app.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
 app.post('/api/login/', login);
@@ -51,6 +54,9 @@ app.get('/api/srchInventory/', srchInventory);
 app.put('/api/updateInventory/', updateInventory);
 app.post('/api/adjustStock/', adjustStock);
 app.get('/api/srchAdjustments/', srchAdjustments);
+
+app.post('/api/import/products/', importProducts);
+app.post('/api/import/sales/', importSales);
 
 app.get('/api/srchExpenses/:dt', srchExpenses);
 app.post('/api/addExpense/', addExpense);

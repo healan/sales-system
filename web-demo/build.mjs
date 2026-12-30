@@ -30,7 +30,7 @@ async function build(language, other) {
   await fs.symlink(from('react', 'node_modules'), path.join(work, 'node_modules'));
   await fs.mkdir(path.join(demo, 'data'), { recursive: true });
   // Listed one by one, so accounts, settings and the AI chat can never end up on the public site.
-  for (const name of ['jsonApi.js', 'expenses.js', 'summary.js']) await fs.copyFile(from('express', name), path.join(demo, name));
+  for (const name of ['jsonApi.js', 'importRows.js', 'expenses.js', 'summary.js']) await fs.copyFile(from('express', name), path.join(demo, name));
   for (const name of ['index.js', 'store.js', 'summaryAi.js', 'demo.css']) await fs.copyFile(from('web-demo', name), path.join(demo, name));
   for (const name of ['product', 'quantity', 'inventory', 'sales_history', 'expenses']) await fs.copyFile(from('express', 'data', `${name}.json`), path.join(demo, 'data', `${name}.json`));
   await fs.copyFile(from('web-demo', 'Chat.js'), path.join(work, 'src', 'layout', 'Chat.js')); // ready-made answers, no AI
@@ -47,7 +47,7 @@ async function build(language, other) {
     for (const name of ['Shell', 'Chat']) await replace(`src/layout/${name}.js`, 'lang="ko"', 'lang="en"');
     await replace('public/index.html', '<html lang="ko">', '<html lang="en">');
     const translator = createTranslator();
-    const sources = (await fs.readdir(path.join(work, 'src'), { recursive: true })).filter((name) => /\.(js|json)$/.test(name));
+    const sources = (await fs.readdir(path.join(work, 'src'), { recursive: true })).filter((name) => /\.(js|json)$/.test(name) && !/\.test\.js$/.test(name));
     await translator.translate(path.join(work, 'src'), sources);
     await translator.translate(path.join(work, 'public'), ['index.html', 'manifest.json']);
     translator.check();

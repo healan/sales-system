@@ -121,6 +121,13 @@
 
 .b-list { display: grid; gap: 8px; margin: 18px 0 16px !important; }
 .b-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 8px 14px; border-radius: var(--r-control); background: var(--stone); overflow-wrap: anywhere; }
+.b-list strong { flex: none; max-width: 65%; font-weight: 500; text-align: right; }
+.bento-app .b-file { margin-top: 6px; overflow-wrap: anywhere; }
+.b-dialog .b-list { margin-bottom: 14px !important; }
+.b-problems { margin-top: 14px; padding: 14px; border-radius: var(--r-control); background: var(--lavender); font-size: 13px; overflow-wrap: anywhere; }
+.b-problems p { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.b-problems ul { display: grid; gap: 6px; margin-top: 10px; }
+.bento-app .b-problems p, .b-problems li span { font-weight: 500; }
 .b-badge { display: inline-flex; flex: none; align-items: center; gap: 5px; padding: 3px 11px; border-radius: var(--r-pill); font-size: 13px; font-weight: 500; white-space: nowrap; }
 .b-badge svg { font-size: 15px; }
 .b-badge.ok { background: var(--mint); } .b-badge.check { background: var(--lavender); }

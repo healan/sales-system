@@ -5,7 +5,7 @@ export { dataDirectory, demoDirectory, prepareData, readTable, writeTable } from
 let mutationQueue = Promise.resolve();
 
 // Created with the first stock count, so older data folders do not have it.
-async function readAdjustments() {
+export async function readAdjustments() {
   try {
     return await readTable('stock_adjustments');
   } catch (error) {
@@ -26,7 +26,7 @@ export function sendError(res, error, fallbackMessage) {
 }
 
 const MAX_NUMBER = 9_999_999_999; // ten digits, the same as the input fields
-function validWholeNumber(value) {
+export function validWholeNumber(value) {
   if (!['number', 'string'].includes(typeof value) || value === '') return null;
   const number = Number(value);
   return Number.isInteger(number) && number >= 0 && number <= MAX_NUMBER ? number : null;
@@ -57,7 +57,7 @@ export function nameFinder(products) {
   return (row) => byCode.get(row.prod_cd) || nameOf(row);
 }
 
-function nextId(rows) {
+export function nextId(rows) {
   return rows.reduce((max, row) => Math.max(max, Number(row.id) || 0), 0) + 1;
 }
 
